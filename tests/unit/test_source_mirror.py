@@ -58,3 +58,23 @@ def test_authorizations_are_published_as_assets_of_one_rolling_release(tmp_path)
     base = gh_publish_authorization("o/orch", runner)({"authorization_id": "ab" * 32, "body": {}})
     assert base == "https://github.com/o/orch/releases/download/authorizations"
     assert calls[1][:4] == ["gh", "release", "create", "authorizations"] and calls[1][-1].endswith(("ab" * 32) + ".json")
+
+
+def test_timestamps_owners_and_compression_do_not_change_the_content_digest(tmp_path):
+    import tarfile
+
+    def make(path, mtime, uid, level):
+        with tarfile.open(path, "w:gz", compresslevel=level) as t:
+            for name, data in (("p-1/b.txt", b"two\n"), ("p-1/a.txt", b"one\n")):
+                ti = tarfile.TarInfo(name)
+                ti.size, ti.mtime, ti.uid, ti.uname, ti.mode = len(data), mtime, uid, "u%d" % uid, 0o644
+                t.addfile(ti, io.BytesIO(data))
+        return path
+    a, b = make(tmp_path / "a.tar.gz", 1, 0, 1), make(tmp_path / "b.tar.gz", 99999, 1000, 9)
+    assert sha256_file(a) != sha256_file(b) and content_digest(a) == content_digest(b)
+    c = tmp_path / "c.tar.gz"
+    with tarfile.open(c, "w:gz") as t:
+        data = b"one\n"
+        ti = tarfile.TarInfo("p-1/a.txt"); ti.size = len(data); ti.mode = 0o755
+        t.addfile(ti, io.BytesIO(data))
+    assert content_digest(c) != content_digest(a)                 # content or mode changes ARE seen

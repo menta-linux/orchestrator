@@ -271,3 +271,22 @@ def test_regression_in_batch_binaries_for_the_solver_have_concrete_architectures
     paras = {p["Package"]: p for p in Deb822.iter_paragraphs(dose.in_batch_packages_text([n], "amd64"), use_apt_pkg=False)}
     assert paras["s-lib"]["Architecture"] == "amd64" and paras["s-doc"]["Architecture"] == "all" and "s-arm" not in paras
     assert paras["s-lib"]["Depends"] == "libx"                                   # restriction evaluated, substvar dropped
+
+
+def test_a_mirror_serving_an_index_that_does_not_match_its_release_is_retried_then_reported(monkeypatch):
+    calls = []
+
+    def flaky(target, suite, arch, with_index=True):
+        calls.append(1)
+        if len(calls) < 3:
+            raise archive.ArchiveError(f"{suite}/main/binary-amd64/Packages.xz: SHA256 differs from the signed Release")
+        return "snapshot"
+    monkeypatch.setattr(archive, "_fetch_suite_once", flaky)
+    waits = []
+    assert archive.fetch_suite(T["trixie-native"], "trixie", "amd64", sleep=waits.append) == "snapshot" and waits == [5, 20]
+
+    def always(target, suite, arch, with_index=True):
+        raise archive.ArchiveError("x: SHA256 differs from the signed Release")
+    monkeypatch.setattr(archive, "_fetch_suite_once", always)
+    with pytest.raises(archive.ArchiveError, match="SHA256 differs"):
+        archive.fetch_suite(T["trixie-native"], "trixie", "amd64", sleep=lambda s: None)

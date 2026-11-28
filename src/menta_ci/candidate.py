@@ -29,22 +29,25 @@ def policy_digest(policy_dir: Path) -> str:
 
 
 def content_digest(path: Path) -> str:
-    """Digest of what an archive *contains*: the decompressed stream. GitHub regenerates tag archives, so the compressed bytes of an unchanged tag differ
-    from fetch to fetch while the content does not; tamper detection must compare content, never compression."""
-    import bz2
-    import gzip
-    import lzma
-    opener = {".gz": gzip.open, ".tgz": gzip.open, ".xz": lzma.open, ".bz2": bz2.open}.get(path.suffix)
-    if opener is None:
+    """Digest of what an archive *contains*: member names, types, modes and file contents; never timestamps, owners or compression. GitHub regenerates tag
+    archives and uscan builds snapshot tarballs on every fetch, so the bytes of an unchanged tag or commit differ while the content does not; tamper
+    detection must compare content."""
+    import tarfile
+    if path.suffix not in (".gz", ".tgz", ".xz", ".bz2", ".tar"):
         return sha256_file(path)
     h = hashlib.sha256()
     try:
-        with opener(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-    except (OSError, EOFError, lzma.LZMAError):
+        with tarfile.open(path) as t:
+            members = sorted(t.getmembers(), key=lambda m: m.name)
+            for m in members:
+                h.update(f"{m.name}\0{m.type!r}\0{m.mode & 0o7777}\0{m.size}\0{m.linkname}\n".encode())
+                if m.isfile():
+                    f = t.extractfile(m)
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+        return h.hexdigest()
+    except (tarfile.TarError, OSError, EOFError):
         return sha256_file(path)
-    return h.hexdigest()
 
 
 def sha256_file(path: Path) -> str:

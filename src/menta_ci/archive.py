@@ -64,7 +64,22 @@ def _decompress(name: str, data: bytes) -> bytes:
     return lzma.decompress(data) if name.endswith(".xz") else gzip.decompress(data) if name.endswith(".gz") else data
 
 
-def fetch_suite(target: Target, suite: str, arch: str, with_index: bool = True) -> SuiteSnapshot:
+def fetch_suite(target: Target, suite: str, arch: str, with_index: bool = True, sleep=None) -> SuiteSnapshot:
+    """One suite from a signed Release. A mirror that is syncing can serve an index that does not match the Release it just served: that is retried
+    from the Release on (a few times, a little later) and is never treated as an answer."""
+    import time
+    pause = sleep or time.sleep
+    for attempt, wait in enumerate((5, 20, 60, None)):
+        try:
+            return _fetch_suite_once(target, suite, arch, with_index)
+        except ArchiveError as e:
+            if "SHA256 differs" not in str(e) or wait is None:
+                raise
+            pause(wait)
+    raise AssertionError("unreachable")
+
+
+def _fetch_suite_once(target: Target, suite: str, arch: str, with_index: bool = True) -> SuiteSnapshot:
     base = f"{target.mirror_for(suite)}/dists/{suite}"
     raw = _get(f"{base}/InRelease")
     rel = Deb822(verify_inrelease(raw, target.keyring).decode())
