@@ -1,0 +1,140 @@
+ libgmp10 (= 2:6.3.0+dfsg-3),
+ libgomp1 (= 14.2.0-19),
+ libgprofng0 (= 2.44-3),
+ libhwasan0 (= 14.2.0-19),
+ libisl23 (= 0.27-1),
+ libitm1 (= 14.2.0-19),
+ libjansson4 (= 2.14-2+b3),
+ liblastlog2-2 (= 2.41.5-0+deb13u1),
+ liblsan0 (= 14.2.0-19),
+ liblzma5 (= 5.8.1-1+deb13u2),
+ libmagic-mgc (= 1:5.46-5),
+ libmagic1t64 (= 1:5.46-5),
+ libmd0 (= 1.1.0-2+b1),
+ libmount1 (= 2.41.5-0+deb13u1),
+ libmpc3 (= 1.3.1-1+b3),
+ libmpfr6 (= 4.2.2-1),
+ libpam-modules (= 1.7.0-5),
+ libpam-modules-bin (= 1.7.0-5),
+ libpam-runtime (= 1.7.0-5),
+ libpam0g (= 1.7.0-5),
+ libpcre2-8-0 (= 10.46-1~deb13u3),
+ libperl5.40 (= 5.40.1-6+deb13u1),
+ libpipeline1 (= 1.5.8-1),
+ libquadmath0 (= 14.2.0-19),
+ libseccomp2 (= 2.6.0-2),
+ libselinux1 (= 3.8.1-1),
+ libsframe1 (= 2.44-3),
+ libsmartcols1 (= 2.41.5-0+deb13u1),
+ libsqlite3-0 (= 3.46.1-7+deb13u2),
+ libssl3t64 (= 3.5.9-1~deb13u1),
+ libstdc++-14-dev (= 14.2.0-19),
+ libstdc++6 (= 14.2.0-19),
+ libsystemd0 (= 257.13-1~deb13u1),
+ libtinfo6 (= 6.5+20250216-2),
+ libtool (= 2.5.4-4),
+ libtsan2 (= 14.2.0-19),
+ libubsan1 (= 14.2.0-19),
+ libuchardet0 (= 0.0.8-1+b2),
+ libudev1 (= 257.13-1~deb13u1),
+ libunistring5 (= 1.3-2),
+ libuuid1 (= 2.41.5-0+deb13u1),
+ libxml2 (= 2.12.7+dfsg+really2.9.14-2.1+deb13u3),
+ libzstd1 (= 1.5.7+dfsg-1),
+ linux-libc-dev (= 6.12.117-1),
+ m4 (= 1.4.19-8),
+ make (= 4.4.1-2),
+ man-db (= 2.13.1-1),
+ mawk (= 1.3.4.20250131-1),
+ ncurses-base (= 6.5+20250216-2),
+ ncurses-bin (= 6.5+20250216-2),
+ openssl-provider-legacy (= 3.5.9-1~deb13u1),
+ patch (= 2.8-2+deb13u1),
+ perl (= 5.40.1-6+deb13u1),
+ perl-base (= 5.40.1-6+deb13u1),
+ perl-modules-5.40 (= 5.40.1-6+deb13u1),
+ po-debconf (= 1.0.21+nmu1),
+ rpcsvc-proto (= 1.4.3-1),
+ sed (= 4.9-2+deb13u1),
+ sensible-utils (= 0.0.25),
+ sysvinit-utils (= 3.14-4),
+ tar (= 1.35+dfsg-3.1),
+ util-linux (= 2.41.5-0+deb13u1),
+ xz-utils (= 5.8.1-1+deb13u2),
+ zlib1g (= 1:1.3.dfsg+really1.3.1-1+deb13u1)
+Environment:
+ DEB_BUILD_OPTIONS="parallel=16"
+ LANG="C.UTF-8"
+ LC_COLLATE="C.UTF-8"
+ LC_CTYPE="C.UTF-8"
+ LD_LIBRARY_PATH="/home/USER/.local/lib:/home/USER/.local/lib:/home/USER/.local/lib:/home/USER/.local/lib"
+ SOURCE_DATE_EPOCH="1704067200"
+
+
++------------------------------------------------------------------------------+
+| Package contents                             Fri, 27 Nov 2026 21:13:59 +0000 |
++------------------------------------------------------------------------------+
+
+
+hello_1.0_all.deb
+-----------------
+
+ new Debian package, version 2.0.
+ size 1100 bytes: control archive=472 bytes.
+     146 bytes,     9 lines      control
+     191 bytes,     3 lines      md5sums
+ Package: hello
+ Version: 1.0
+ Architecture: all
+ Maintainer: T <t@example.org>
+ Installed-Size: 10
+ Section: misc
+ Priority: optional
+ Description: t
+  t
+
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/share/
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/share/doc/
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/share/doc/hello/
+-rw-r--r-- root/root       109 2024-01-01 00:00 ./usr/share/doc/hello/changelog.gz
+-rw-r--r-- root/root         8 2024-01-01 00:00 ./usr/share/doc/hello/copyright
+drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/share/hello/
+-rw-r--r-- root/root         3 2024-01-01 00:00 ./usr/share/hello/hello.txt
+
+
++------------------------------------------------------------------------------+
+| Post Build                                   Fri, 27 Nov 2026 21:14:00 +0000 |
++------------------------------------------------------------------------------+
+
+
++------------------------------------------------------------------------------+
+| Cleanup                                      Fri, 27 Nov 2026 21:14:00 +0000 |
++------------------------------------------------------------------------------+
+
+Purging /build/reproducible-path
+Not cleaning session: cloned chroot in use
+
++------------------------------------------------------------------------------+
+| Summary                                      Fri, 27 Nov 2026 21:14:01 +0000 |
++------------------------------------------------------------------------------+
+
+Build Architecture: amd64
+Build Type: binary
+Build-Space: 80
+Build-Time: 3
+Distribution: trixie
+Host Architecture: amd64
+Install-Time: 9
+Job: /tmp/claude-1000/-home-ksoke-projects-packages/c9dda42e-5f08-4d99-b1cb-758f813b1e7e/scratchpad/sb/hello_1.0.dsc
+Machine Architecture: amd64
+Package: hello
+Package-Time: 25
+Source-Version: 1.0
+Space: 80
+Status: successful
+Version: 1.0
+--------------------------------------------------------------------------------
+Finished at 2026-11-27T21:13:57Z
+Build needed 00:00:25, 80k disk space

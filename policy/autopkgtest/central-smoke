@@ -1,0 +1,50 @@
+#!/bin/sh
+# Central, package-agnostic smoke test of the INSTALLED binary packages of a source (plan 7). Names and paths come from dpkg, never from this file.
+# Package-local behavioural tests belong in the packaging repository's debian/tests and run in addition to this one.
+set -u
+fail=0
+note() { echo "SMOKE: $*"; }
+src=${AUTOPKGTEST_TREE:-.}/debian/control
+srcpkg=$(sed -n 's/^Source: *//p' "$src" | head -1)
+[ -n "$srcpkg" ] || { note "FAIL cannot determine the source package from $src"; exit 1; }
+pkgs=$(dpkg-query -W -f='${Package}\t${source:Package}\n' | awk -F'\t' -v s="$srcpkg" '$2 == s {print $1}')
+note "source $srcpkg: packages under test: $(echo $pkgs)"
+# an empty set would make every check below pass vacuously: that is a failure, not a pass
+[ -n "$pkgs" ] || { note "FAIL no installed package belongs to source $srcpkg: nothing was tested"; exit 1; }
+files=$(for p in $pkgs; do dpkg -L "$p"; done 2>/dev/null | sort -u)
+
+# 1. the package database is consistent
+a=$(dpkg --audit); if [ -n "$a" ]; then note "FAIL dpkg --audit: $a"; fail=1; else note "ok dpkg --audit clean"; fi
+
+# 2. every ELF object resolves all its shared-library dependencies
+bad=0
+for f in $files; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  head -c4 "$f" 2>/dev/null | grep -q 'ELF' || continue
+  out=$(ldd "$f" 2>&1 | grep 'not found') && { note "FAIL $f: $out"; bad=1; }
+done
+[ $bad = 0 ] && note "ok every ELF object resolves its libraries" || fail=1
+
+# 3. every pkg-config module shipped by these packages validates
+for f in $files; do
+  case "$f" in *.pc) m=$(basename "$f" .pc); if pkg-config --validate "$m" >/dev/null 2>&1 && pkg-config --cflags --libs "$m" >/dev/null 2>&1; then note "ok pkg-config $m"; else note "FAIL pkg-config $m: $(pkg-config --validate $m 2>&1 | head -2)"; fail=1; fi;; esac
+done
+
+# 4. GSettings schemas compile strictly
+if ls /usr/share/glib-2.0/schemas/*.xml >/dev/null 2>&1 && command -v glib-compile-schemas >/dev/null; then
+  d=$(mktemp -d); cp /usr/share/glib-2.0/schemas/*.xml "$d"/; ls /usr/share/glib-2.0/schemas/*.override >/dev/null 2>&1 && cp /usr/share/glib-2.0/schemas/*.override "$d"/
+  if glib-compile-schemas --strict --dry-run "$d" 2>"$d/err"; then note "ok schemas compile strictly"; else note "FAIL schemas: $(head -3 $d/err)"; fail=1; fi
+fi
+
+# 5. every XML file the packages ship is well-formed
+if command -v python3 >/dev/null; then
+  for f in $files; do case "$f" in *.xml) python3 - "$f" <<'PY' || { note "FAIL malformed XML $f"; fail=1; }
+import sys, xml.etree.ElementTree as E
+E.parse(sys.argv[1])
+PY
+  ;; esac; done
+fi
+n=$(echo "$files" | grep -c .)
+note "checked $n installed paths of $(echo $pkgs | wc -w) package(s)"
+[ $fail = 0 ] && note "ALL CHECKS PASSED" || note "FAILED"
+exit $fail

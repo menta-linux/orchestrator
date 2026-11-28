@@ -1,0 +1,12 @@
+# Versioned fixture: what "a working MATE X11 desktop session" means. The VM engine is generic; everything desktop-specific is here.
+schema_version = 1
+name = "mate-x11"
+session_type = "x11"
+packages = ["mate-desktop-environment-core"]          # installed in the image next to the Menta baseline
+command = "mate-session"
+environment = { XDG_CURRENT_DESKTOP = "MATE", XDG_SESSION_TYPE = "x11" }
+required_processes = ["mate-session", "marco", "mate-panel", "mate-settings-daemon"]
+optional_processes = ["caja"]
+dbus_prefixes = ["org.mate", "org.a11y", "org.freedesktop.Notifications", "org.gtk"]
+required_dbus_prefix = "org.mate"
+settings_probe = ["org.mate.background", "picture-options"]

@@ -1,0 +1,10 @@
+[Unit]
+Description=Menta CI desktop smoke test
+After=multi-user.target dbus.service
+[Service]
+Type=oneshot
+ExecStart=/var/local/menta/smoke.sh
+TimeoutStartSec=1500
+StandardOutput=journal+console
+[Install]
+WantedBy=multi-user.target

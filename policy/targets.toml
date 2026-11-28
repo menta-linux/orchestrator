@@ -1,0 +1,43 @@
+# Generic build-target policy (plan 6.1). No package names. Changing this file changes every candidate's policy digest.
+schema_version = 1
+
+[defaults]
+architectures = ["amd64"]          # PROPOSAL pending owner confirmation (plan 6.1)
+mirror = "http://deb.debian.org/debian"
+security_mirror = "http://deb.debian.org/debian-security"
+keyring = "/usr/share/keyrings/debian-archive-keyring.pgp"
+components = ["main"]
+# a Stable-base target must never see these suites, whatever its configuration says
+sid_like_suites = ["unstable", "sid", "testing", "forky", "experimental"]
+
+[targets.trixie-native]
+suite = "trixie"                   # sbuild distribution == chroot name (~/.cache/sbuild/<suite>-<arch>.tar.zst)
+base = "trixie"
+channel = "staging"
+archive_suites = ["trixie", "trixie-updates"]
+security_suites = ["trixie-security"]
+version_suffix = "~deb13"
+distribution = "trixie"
+
+[targets.trixie-backports]
+suite = "trixie"
+base = "trixie"
+channel = "staging"
+archive_suites = ["trixie", "trixie-updates"]
+security_suites = ["trixie-security"]
+backports_suite = "trixie-backports"
+# apt's resolver only considers each provider's candidate version, so it cannot satisfy e.g. `debhelper-compat (= 14)` from a
+# NotAutomatic suite; aptitude can. Every backported package is still recorded and checked against the permitted suites (BLD-002/003).
+build_dep_resolver = "aptitude"
+version_suffix = "~deb13+bpo"
+distribution = "trixie"
+fallback_of = "trixie-native"      # tried only after a dependency-resolution failure of the native target
+
+[targets.sid]
+suite = "unstable"
+base = "sid"
+channel = "unstable"
+archive_suites = ["unstable"]
+security_suites = []
+version_suffix = ""
+distribution = "unstable"

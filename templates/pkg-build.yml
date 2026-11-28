@@ -1,0 +1,22 @@
+name: build
+# Thin, standardized package workflow. It does NOT discover releases or decide anything: it only runs when the orchestrator dispatches
+# it with identifiers, and the shared worker refuses without a valid signed authorization. Development builds must not publish.
+run-name: menta-build ${{ substr(inputs.candidate_id, 7, 16) }}
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_id:
+        required: true
+        type: string
+      authorization_id:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: menta-linux/orchestrator/.github/workflows/build-worker.yml@__ORCHESTRATOR_SHA__
+    with:
+      candidate_id: ${{ inputs.candidate_id }}
+      authorization_id: ${{ inputs.authorization_id }}
+      orchestrator_sha: __ORCHESTRATOR_SHA__

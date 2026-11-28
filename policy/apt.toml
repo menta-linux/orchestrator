@@ -1,0 +1,13 @@
+# Publication policy (plan 9). Generic: no package names.
+schema_version = 1
+fingerprint = "4A6E90EAE462B7CBEB4A5E86CCF0F94A84E0F75F"   # the key clients already trust (public information); a different key is a hard failure
+origin = "Menta Linux"
+architectures = ["amd64"]
+components = ["main"]
+base_url = "https://menta-linux.github.io/apt"
+keep_previous_generations = 1                              # older pool files stay available for clients holding cached indices
+# Which Debian base each channel may be installed on: wrong pairings are refused by the client setup.
+[channel_base]
+stable = "trixie"
+staging = "trixie"
+unstable = "sid"

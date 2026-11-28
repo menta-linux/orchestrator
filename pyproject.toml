@@ -1,0 +1,21 @@
+[project]
+name = "menta-ci"
+version = "0.1.0"
+description = "Generic, deterministic orchestrator for Menta Linux packaging (no AI, no package-specific rules)"
+requires-python = ">=3.11"
+dependencies = ["python-debian", "jsonschema", "cryptography", "pyyaml"]
+
+[project.scripts]
+menta-ci = "menta_ci.cli:main"
+menta-ci-worker = "menta_ci.worker:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+menta_ci = ["schemas/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["real: needs real upstream build trees (MENTA_REAL_STAGING_DIR); skipped otherwise"]

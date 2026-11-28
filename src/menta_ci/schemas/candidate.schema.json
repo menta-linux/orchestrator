@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "menta-ci candidate identity",
+  "type": "object",
+  "required": ["schema_version", "source_package", "upstream_version", "source_sha256",
+               "packaging_commit", "target", "architecture", "environment_digest", "policy_digest"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "source_package": {"type": "string", "minLength": 1},
+    "upstream_version": {"type": "string", "minLength": 1},
+    "source_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "packaging_commit": {"type": "string", "minLength": 1},
+    "target": {"enum": ["trixie", "trixie-backports", "sid"]},
+    "architecture": {"type": "string", "minLength": 1},
+    "environment_digest": {"type": "string", "minLength": 1},
+    "policy_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

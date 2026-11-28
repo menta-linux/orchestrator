@@ -1,0 +1,79 @@
+name: build-worker
+# Reusable package worker: an executor, not a release manager. It builds only what a valid, signed authorization binds, and refuses otherwise.
+on:
+  workflow_call:
+    inputs:
+      candidate_id:
+        required: true
+        type: string
+      authorization_id:
+        required: true
+        type: string
+      orchestrator_sha:
+        description: Commit of the orchestrator providing menta-ci (pinned by the calling workflow)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CANDIDATE_ID: ${{ inputs.candidate_id }}
+      AUTHORIZATION_ID: ${{ inputs.authorization_id }}
+      AUTH_BASE_URL: ${{ vars.MENTA_CI_AUTH_BASE_URL }}
+      PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+    steps:
+      - name: Validate identifiers before using them anywhere
+        run: |
+          [[ "$CANDIDATE_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "bad candidate_id"; exit 2; }
+          [[ "$AUTHORIZATION_ID" =~ ^[0-9a-f]{64}$ ]] || { echo "bad authorization_id"; exit 2; }
+      - name: Fetch the signed authorization (authenticity comes from its signature, not from the transport)
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' "$AUTH_BASE_URL/$AUTHORIZATION_ID.json" -o "$RUNNER_TEMP/authorization.json"
+          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
+          echo "commit=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['body']['candidate']['packaging_commit'])" "$RUNNER_TEMP/authorization.json")" >> "$GITHUB_OUTPUT"
+        id: auth
+      - name: Check out the authorized packaging commit (the dispatch ref is not a substitute)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ steps.auth.outputs.commit }}
+          path: package
+          persist-credentials: false
+      - name: Check out the pinned orchestrator
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: menta-linux/orchestrator
+          ref: ${{ inputs.orchestrator_sha }}
+          path: orchestrator
+          persist-credentials: false
+      - name: Install tooling (distribution packages only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
+            sbuild mmdebstrap uidmap debhelper devscripts git gpgv debian-archive-keyring zstd
+      - name: Build chroot for the authorized environment
+        run: |
+          suite=$(python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['body']['build_environment']; print('unstable' if e=='sid' else 'trixie')" "$RUNNER_TEMP/authorization.json")
+          mkdir -p ~/.cache/sbuild
+          mmdebstrap --variant=buildd --arch=amd64 --skip=output/dev --include=ca-certificates "$suite" ~/.cache/sbuild/$suite-amd64.tar.zst http://deb.debian.org/debian
+      - name: Worker
+        id: worker
+        run: |
+          set +e
+          cd orchestrator
+          PYTHONPATH=src python3 -m menta_ci.worker --authorization "$RUNNER_TEMP/authorization.json" --public-key "$RUNNER_TEMP/public.pem" \
+            --checkout "$GITHUB_WORKSPACE/package" --repository "$GITHUB_REPOSITORY" --workflow "$(basename "$GITHUB_WORKFLOW_REF" | cut -d@ -f1)" \
+            --out "$RUNNER_TEMP/out" --workdir "$RUNNER_TEMP/work"
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: build-${{ substr(inputs.candidate_id, 7, 16) }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+          if-no-files-found: error
+      - name: Fail the job unless the build succeeded
+        if: always()
+        run: test "${{ steps.worker.outputs.rc }}" = "0"

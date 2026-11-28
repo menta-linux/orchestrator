@@ -1,0 +1,60 @@
+name: reconcile
+# Collect and verify worker output. A dispatch response is never proof of completion: this workflow finds runs by correlation name.
+run-name: reconcile ${{ github.event_name }}
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orchestrator-reconcile
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: orchestrator
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install tooling (distribution packages only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
+            dose-builddebcheck dose-extra devscripts lintian git gpgv debian-archive-keyring
+      - name: Narrow GitHub App token (read workflow runs and artifacts)
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.MENTA_CI_APP_ID }}
+          private-key: ${{ secrets.MENTA_CI_APP_KEY }}
+          owner: menta-linux
+          permission-actions: read
+          permission-contents: read
+          permission-metadata: read
+      - name: Restore state
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p state
+          for wf in reconcile.yml weekly.yml; do
+            run_id=$(gh run list --workflow $wf --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$run_id" ]; then gh run download "$run_id" --name orchestrator-state --dir state && break || true; fi
+          done
+      - name: Reconcile
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+        run: |
+          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
+          PYTHONPATH=src python3 -m menta_ci.cli reconcile --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --allow-remote | tee report.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: orchestrator-state
+          path: state
+          retention-days: 90
+          if-no-files-found: ignore

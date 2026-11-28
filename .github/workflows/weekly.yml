@@ -1,0 +1,102 @@
+name: weekly
+# The ONLY place that discovers upstream releases and decides what may be built (plan 1). Dry run unless dispatch is explicitly enabled.
+run-name: weekly ${{ github.event_name }}
+on:
+  schedule:
+    - cron: '17 9 * * 1'            # Monday 09:17 UTC; a delayed or missed run is recovered by the next one (state lives outside the run)
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Space-separated pkg-* repository names to restrict the run to
+        required: false
+        type: string
+      include_current:
+        description: Also build each package's current upstream version (bootstrap)
+        required: false
+        type: boolean
+        default: false
+      dispatch:
+        description: Authorize AND dispatch (otherwise a dry run that stops after authorization). Requires repository variable MENTA_CI_PRODUCTION=true.
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: orchestrator-weekly
+  cancel-in-progress: false
+jobs:
+  weekly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    environment: orchestrator          # protected environment: App credentials and the signing key exist only here
+    env:
+      ONLY: ${{ inputs.only }}
+      INCLUDE_CURRENT: ${{ inputs.include_current }}
+      DISPATCH: ${{ inputs.dispatch }}
+      PRODUCTION: ${{ vars.MENTA_CI_PRODUCTION }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install tooling (distribution packages only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
+            dose-builddebcheck dose-extra devscripts sbuild mmdebstrap uidmap lintian debhelper git gpgv debian-archive-keyring zstd
+      - name: Narrow GitHub App token (dispatch + read results on pkg-* repositories only)
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.MENTA_CI_APP_ID }}
+          private-key: ${{ secrets.MENTA_CI_APP_KEY }}
+          owner: menta-linux
+          permission-actions: write
+          permission-contents: read
+          permission-metadata: read
+      - name: Restore state from the previous successful run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p state
+          run_id=$(gh run list --workflow weekly.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run_id" ]; then gh run download "$run_id" --name orchestrator-state --dir state || true; fi
+      - name: Build chroots
+        run: |
+          mkdir -p ~/.cache/sbuild
+          for d in trixie unstable; do
+            mmdebstrap --variant=buildd --arch=amd64 --skip=output/dev --include=ca-certificates "$d" ~/.cache/sbuild/$d-amd64.tar.zst http://deb.debian.org/debian
+          done
+      - name: Weekly run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SIGNING_KEY: ${{ secrets.MENTA_CI_SIGNING_KEY }}
+          PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
+          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
+          args=(weekly --org menta-linux --allow-remote --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --target trixie --target sid)
+          if [ "$DISPATCH" = "true" ] && [ "$PRODUCTION" = "true" ]; then
+            args+=(--private-key "$RUNNER_TEMP/signing.pem" --dispatch --allow-remote)
+          else
+            args+=(--private-key "$RUNNER_TEMP/signing.pem")
+          fi
+          [ "$INCLUDE_CURRENT" = "true" ] && args+=(--include-current)
+          for r in $ONLY; do args+=(--only "$r"); done
+          PYTHONPATH=src python3 -m menta_ci.cli "${args[@]}" | tee report.json
+          rm -f "$RUNNER_TEMP/signing.pem"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: orchestrator-state
+          path: state
+          retention-days: 90
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: weekly-report
+          path: report.json
+          if-no-files-found: ignore

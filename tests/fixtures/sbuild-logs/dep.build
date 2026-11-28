@@ -1,0 +1,140 @@
+
+Merged Build-Depends: debhelper-compat (= 13), no-such-package-xyz, build-essential
+Filtered Build-Depends: debhelper-compat (= 13), no-such-package-xyz, build-essential
+dpkg-deb: building package 'sbuild-build-depends-main-dummy' in '/build/reproducible-path/resolver-F0WfgN/apt_archive/sbuild-build-depends-main-dummy.deb'.
+Ign:1 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ InRelease
+Get:2 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Release [609 B]
+Ign:3 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Release.gpg
+Get:4 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Sources [621 B]
+Get:5 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Packages [660 B]
+Fetched 1890 B in 0s (180 kB/s)
+Reading package lists...
+Reading package lists...
+
+Install main build dependencies (apt-based resolver)
+----------------------------------------------------
+
+Installing build dependencies
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+Some packages could not be installed. This may mean that you have
+requested an impossible situation or if you are using the unstable
+distribution that some required packages have not yet been created
+or been moved out of Incoming.
+The following information may help to resolve the situation:
+
+The following packages have unmet dependencies:
+ sbuild-build-depends-main-dummy : Depends: no-such-package-xyz but it is not installable
+E: Unable to correct problems, you have held broken packages.
+E: The following information from --solver 3.0 may provide additional context:
+   Unable to satisfy dependencies. Reached two conflicting decisions:
+   1. sbuild-build-depends-main-dummy:amd64=0.invalid.0 is selected for install
+   2. sbuild-build-depends-main-dummy:amd64 Depends no-such-package-xyz
+      but none of the choices are installable:
+      [no choices]
+apt-get failed.
+E: Package installation failed
+Not removing build depends: cloned chroot in use
+
+Setup apt archive
+-----------------
+
+Merged Build-Depends: dose-distcheck
+Filtered Build-Depends: dose-distcheck
+dpkg-deb: building package 'sbuild-build-depends-dose3-dummy' in '/build/reproducible-path/resolver-F0WfgN/apt_archive/sbuild-build-depends-dose3-dummy.deb'.
+Ign:1 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ InRelease
+Get:2 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Release [615 B]
+Ign:3 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Release.gpg
+Get:4 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Sources [1200 B]
+Get:5 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ Packages [1275 B]
+Fetched 3090 B in 0s (227 kB/s)
+Reading package lists...
+Reading package lists...
+
+Install dose3 build dependencies (apt-based resolver)
+-----------------------------------------------------
+
+Installing build dependencies
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  dose-distcheck
+The following NEW packages will be installed:
+  dose-distcheck sbuild-build-depends-dose3-dummy
+0 upgraded, 2 newly installed, 0 to remove and 0 not upgraded.
+Need to get 1220 kB of archives.
+After this operation, 4968 kB of additional disk space will be used.
+Get:1 copy:/build/reproducible-path/resolver-F0WfgN/apt_archive ./ sbuild-build-depends-dose3-dummy 0.invalid.0 [836 B]
+Get:2 http://deb.debian.org/debian trixie/main amd64 dose-distcheck amd64 7.0.0-6+b1 [1219 kB]
+Fetched 1220 kB in 0s (7357 kB/s)
+Selecting previously unselected package dose-distcheck.
+(Reading database ... 12367 files and directories currently installed.)
+Preparing to unpack .../dose-distcheck_7.0.0-6+b1_amd64.deb ...
+Unpacking dose-distcheck (7.0.0-6+b1) ...
+Selecting previously unselected package sbuild-build-depends-dose3-dummy.
+Preparing to unpack .../sbuild-build-depends-dose3-dummy_0.invalid.0_amd64.deb ...
+Unpacking sbuild-build-depends-dose3-dummy (0.invalid.0) ...
+Setting up dose-distcheck (7.0.0-6+b1) ...
+Setting up sbuild-build-depends-dose3-dummy (0.invalid.0) ...
+(I)Doseparse: Parsing and normalizing...
+(I)Dose_deb: Parsing Packages file -...
+(I)Dose_common: total packages 68831
+(I)Dose_applications: Cudf Universe: 68831 packages
+(I)Dose_applications: --checkonly specified, consider all packages as background packages
+(I)Dose_applications: Solving...
+output-version: 1.2
+native-architecture: amd64
+report:
+ -
+  package: sbuild-build-depends-main-dummy
+  version: 0.invalid.0
+  architecture: amd64
+  status: broken
+  reasons:
+   -
+    missing:
+     pkg:
+      package: sbuild-build-depends-main-dummy
+      version: 0.invalid.0
+      architecture: amd64
+      unsat-dependency: no-such-package-xyz:amd64
+ 
+background-packages: 68830
+foreground-packages: 1
+total-packages: 68831
+broken-packages: 1
+
++------------------------------------------------------------------------------+
+| Cleanup                                      Fri, 27 Nov 2026 21:14:03 +0000 |
++------------------------------------------------------------------------------+
+
+Purging /build/reproducible-path
+Not cleaning session: cloned chroot in use
+E: Package build dependencies not satisfied; skipping
+
++------------------------------------------------------------------------------+
+| Summary                                      Fri, 27 Nov 2026 21:14:04 +0000 |
++------------------------------------------------------------------------------+
+
+Build Architecture: amd64
+Build Type: binary
+Build-Space: n/a
+Build-Time: 0
+Distribution: trixie
+Fail-Stage: install-deps
+Host Architecture: amd64
+Install-Time: 0
+Job: /tmp/claude-1000/-home-ksoke-projects-packages/c9dda42e-5f08-4d99-b1cb-758f813b1e7e/scratchpad/sb/depfail-pkg/depfail_1.0.dsc
+Machine Architecture: amd64
+Package: depfail
+Package-Time: 0
+Source-Version: 1.0
+Space: n/a
+Status: given-back
+Version: 1.0
+--------------------------------------------------------------------------------
+Finished at 2026-11-27T21:13:32Z
+Build needed 00:00:00, no disk space

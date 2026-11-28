@@ -1,0 +1,27 @@
+name: validate
+# Orchestrator pull requests and pushes: deterministic tests only. No secrets, no write permissions, never dispatches anything.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install tooling (distribution packages only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pytest python3-debian python3-jsonschema python3-cryptography python3-yaml \
+            python3-apt python3-gi gir1.2-glib-2.0 dose-builddebcheck dose-extra debhelper devscripts lintian quilt git dbus dconf-cli glib2.0-bin \
+            pkgconf gcc binutils libabigail-dev abigail-tools gpgv debian-archive-keyring
+      - name: Tests (offline-safe suite; opt-in real-build suites are skipped, not passed)
+        run: PYTHONPATH=src python3 -m pytest -q -rs

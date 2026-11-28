@@ -1,0 +1,8 @@
+# Generic backports-fallback boundaries (plan 6.1). No package names: per-package approvals/restrictions live in each
+# packaging repo's debian/menta-ci.toml [dependencies]. Exceeding a limit is a REVIEW (maintainer decides), never silent.
+schema_version = 1
+# a backports package whose Stable counterpart has one of these priorities (or is Essential) must never be replaced
+protected_priorities = ["required", "important"]
+# how many *existing* Stable packages one candidate may upgrade from backports / how many new packages it may add, before review
+max_upgraded_packages = 8
+max_new_packages = 16

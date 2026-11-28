@@ -1,0 +1,21 @@
+# Generic: files that dpkg triggers and system tools legitimately (re)generate, so their presence after a purge is not a package defect.
+# One extended regex per line, matched against the absolute path. No package names belong here.
+^/var/lib/(dpkg|apt|systemd|ucf)/
+^/etc/ld\.so\.cache$
+^/etc/(passwd|group|shadow|gshadow|subuid|subgid)-$
+^/etc/(machine-id|mailcap|mtab|resolv\.conf|hostname|hosts)$
+^/etc/alternatives/
+^/etc/ssl/certs/
+^/etc/ca-certificates
+^/etc/fonts/conf\.d/
+^/usr/share/glib-2\.0/schemas/gschemas\.compiled$
+^/usr/lib/[^/]+/gio/modules/giomodule\.cache$
+^/usr/lib/[^/]+/gdk-pixbuf-2\.0/.*/loaders\.cache$
+^/usr/lib/[^/]+/gtk-3\.0/.*\.cache$
+^/usr/share/icons/.*/icon-theme\.cache$
+^/usr/share/(mime|applications)/.*(cache|mime|globs|magic|subclasses|aliases|treemagic|icons|generic-icons|XMLnamespaces|types)$
+^/usr/share/(info/dir|glib-2\.0/schemas/.*\.compiled)$
+^/usr/lib/(python3|locale)/
+^/usr/share/(locale|man)/.*
+\.pyc$
+__pycache__

@@ -1,0 +1,9 @@
+# Generic lintian policy for PKG-009 (no package names). Tags listed here FAIL a candidate outright; every
+# other error-level tag is REVIEW when new relative to the baseline run (same lintian version), INFO otherwise.
+schema_version = 1
+fail_tags = [
+  "no-copyright-file",
+  "file-in-usr-local",
+  "binary-in-etc",
+  "ships-undeclared-shared-library",
+]

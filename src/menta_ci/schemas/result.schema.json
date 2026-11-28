@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "menta-ci validation result",
+  "type": "object",
+  "required": ["rule_id", "status", "target", "summary", "evidence"],
+  "additionalProperties": false,
+  "properties": {
+    "rule_id": {"type": "string", "pattern": "^(PKG|ENG|ABI|SCH|MIG|BLD|DEP|VER)-[0-9]{3}$"},
+    "status": {"enum": ["PASS", "INFO", "FAIL", "REVIEW", "INFRA_ERROR", "NOT_APPLICABLE"]},
+    "target": {"type": "string", "minLength": 1},
+    "summary": {"type": "string", "minLength": 1},
+    "evidence": {"type": "object"},
+    "expected": {"type": "string"},
+    "actual": {"type": "string"},
+    "baseline_digest": {"type": "string"},
+    "candidate_digest": {"type": "string"},
+    "tool": {"type": "string"},
+    "reproduction": {"type": "string"}
+  },
+  "allOf": [
+    {"if": {"properties": {"status": {"enum": ["FAIL", "REVIEW"]}}},
+     "then": {"required": ["expected", "actual", "reproduction"],
+              "properties": {"evidence": {"minProperties": 1}}}},
+    {"if": {"properties": {"status": {"const": "NOT_APPLICABLE"}}},
+     "then": {"properties": {"summary": {"minLength": 10}}}}
+  ]
+}

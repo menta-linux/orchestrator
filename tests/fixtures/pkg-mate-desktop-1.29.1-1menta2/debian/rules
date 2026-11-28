@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export DEB_LDFLAGS_MAINT_APPEND = -Wl,-O1 -Wl,-z,defs
+export DPKG_GENSYMBOLS_CHECK_LEVEL = 4
+
+%:
+	dh $@ --buildsystem=meson --without autoreconf
+
+execute_before_dh_install:
+	rm -f debian/tmp/usr/lib/*/*.la
+	mkdir -p debian/tmp/usr/share/doc/libmate-desktop-doc/
+	mv debian/tmp/usr/share/gtk-doc/html/mate-desktop debian/tmp/usr/share/doc/libmate-desktop-doc/html
+
+override_dh_installchangelogs:
+	dh_installchangelogs NEWS
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-Dauto_features=enabled \
+		-Dgtk-doc=true \
+		-Dintrospection=true \
+		-Dwayland=enabled
+
+override_dh_auto_test:
+	# upstream's symbols test needs libmate-desktop/mate-desktop.abi,
+	# which is missing from the 1.29.1 release tarball
+	@echo "Skipping upstream tests"

@@ -1,0 +1,84 @@
+
+Setup apt archive
+-----------------
+
+Merged Build-Depends: debhelper-compat (= 14), build-essential
+Filtered Build-Depends: debhelper-compat (= 14), build-essential
+dpkg-deb: building package 'sbuild-build-depends-main-dummy' in '/build/reproducible-path/resolver-AQG5Dk/apt_archive/sbuild-build-depends-main-dummy.deb'.
+Ign:1 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ InRelease
+Get:2 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ Release [609 B]
+Ign:3 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ Release.gpg
+Get:4 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ Sources [600 B]
+Get:5 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ Packages [639 B]
+Fetched 1848 B in 0s (130 kB/s)
+Reading package lists...
+Reading package lists...
+
+Install main build dependencies (apt-based resolver)
+----------------------------------------------------
+
+Installing build dependencies
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+Some packages could not be installed. This may mean that you have
+requested an impossible situation or if you are using the unstable
+distribution that some required packages have not yet been created
+or been moved out of Incoming.
+The following information may help to resolve the situation:
+
+The following packages have unmet dependencies:
+ sbuild-build-depends-main-dummy : Depends: debhelper-compat (= 14)
+E: Unable to correct problems, you have held broken packages.
+E: The following information from --solver 3.0 may provide additional context:
+   Unable to satisfy dependencies. Reached two conflicting decisions:
+   1. sbuild-build-depends-main-dummy:amd64=0.invalid.0 is selected for install
+   2. sbuild-build-depends-main-dummy:amd64 Depends debhelper-compat (= 14)
+      but none of the choices are installable:
+      [no choices]
+apt-get failed.
+E: Package installation failed
+Not removing build depends: cloned chroot in use
+
+Setup apt archive
+-----------------
+
+Merged Build-Depends: dose-distcheck
+Filtered Build-Depends: dose-distcheck
+dpkg-deb: building package 'sbuild-build-depends-dose3-dummy' in '/build/reproducible-path/resolver-AQG5Dk/apt_archive/sbuild-build-depends-dose3-dummy.deb'.
+Ign:1 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ InRelease
+Get:2 copy:/build/reproducible-path/resolver-AQG5Dk/apt_archive ./ Release [615 B]
+output-version: 1.2
+native-architecture: amd64
+report:
+ -
+  package: sbuild-build-depends-main-dummy
+  version: 0.invalid.0
+  architecture: amd64
+  status: broken
+  reasons:
+   -
+    missing:
+     pkg:
+      package: sbuild-build-depends-main-dummy
+      version: 0.invalid.0
+      architecture: amd64
+      unsat-dependency: debhelper-compat:amd64 (= 14) | debhelper-compat:amd64 (= 14)
+ 
+background-packages: 68830
+foreground-packages: 1
+total-packages: 68831
+broken-packages: 1
+
++------------------------------------------------------------------------------+
+| Cleanup                                      Fri, 27 Nov 2026 21:39:06 +0000 |
++------------------------------------------------------------------------------+
+
+Purging /build/reproducible-path
+Not cleaning session: cloned chroot in use
+E: Package build dependencies not satisfied; skipping
+
++------------------------------------------------------------------------------+
+Fail-Stage: install-deps
+Status: given-back

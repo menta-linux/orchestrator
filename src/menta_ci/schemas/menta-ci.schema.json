@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "debian/menta-ci.toml (package-local CI metadata)",
+  "type": "object",
+  "required": ["schema_version"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "enabled": {"type": "boolean"},
+    "release_policy": {"enum": ["releases", "snapshot"]},
+    "snapshot_reason": {"type": "string", "minLength": 10},
+    "upstream_url": {"type": "string"},
+    "targets": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "dependencies": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "forbid_backports": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "approved_backports": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "max_backports": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}
