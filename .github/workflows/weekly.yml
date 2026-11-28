@@ -36,7 +36,7 @@ jobs:
     environment: orchestrator          # protected environment: App credentials and the signing key exist only here
     env:
       ONLY: ${{ inputs.only }}
-      INCLUDE_CURRENT: ${{ inputs.include_current }}
+      INCLUDE_CURRENT: ${{ github.event_name == 'schedule' || inputs.include_current }}      # the scheduled run also builds the packaged version when it was never built (packaging ahead of what is published); already built versions are SKIPPED by the dedupe key
       DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}      # the Monday schedule dispatches for real, but only while MENTA_CI_PRODUCTION is true
       PRODUCTION: ${{ vars.MENTA_CI_PRODUCTION }}
     steps:
