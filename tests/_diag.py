@@ -8,3 +8,10 @@ pc=list(s.glob("usr/lib/*/pkgconfig"))[0]
 env={**os.environ,"PKG_CONFIG_PATH":str(pc)}
 for a in (["--cflags-only-I","--maximum-traverse-depth=1","zzq"],["--libs","--maximum-traverse-depth=1","zzq"]):
     p=subprocess.run(["pkg-config",*a],env=env,capture_output=True,text=True); print(a,p.returncode,repr(p.stdout),repr(p.stderr))
+env.update(PKG_CONFIG_ALLOW_SYSTEM_CFLAGS="1", PKG_CONFIG_ALLOW_SYSTEM_LIBS="1")
+for a in (["--cflags-only-I","--maximum-traverse-depth=1","zzq"],["--libs","--maximum-traverse-depth=1","zzq"]):
+    p=subprocess.run(["pkg-config",*a],env=env,capture_output=True,text=True); print("ALLOW",a,repr(p.stdout))
+sys.path.insert(0,"tests/integration")
+import test_phase2_rules as T
+r=T.abi(t/"abi", dict(funcs=("zq_a",)), dict(funcs=("zq_a",), sig="long {f}(int x)"))[0]
+print(r.status, r.summary, r.evidence)
