@@ -213,3 +213,16 @@ def test_a_dependency_lock_review_after_the_build_is_retried_with_a_budget(tmp_p
         store.transition(cid, "VALIDATING", "retry", expect=store.get(cid)["state"])
         store.transition(cid, "REVIEW", "final verification: BLD-002 REVIEW")
     assert store.needs_work(cand, cid, "d" * 64)[0] is False                                 # three strikes: a human is told
+
+
+def test_fail_under_an_older_rule_set_is_judged_again_once(tmp_path):
+    from menta_ci import store as st
+    s = st.Store(tmp_path)
+    cand = {"source_package": "p", "upstream_version": "1", "source_sha256": "a", "packaging_commit": "c", "target": "trixie", "architecture": "amd64", "policy_digest": "d"}
+    s.create("sha256:x", cand, "pkg-p", "1", "env")
+    s.transition("sha256:x", "VALIDATING", "preflight validation")
+    s.transition("sha256:x", "FAIL", "preflight FAIL")
+    s.update("sha256:x", rules_revision=st.RULES_REVISION - 1)
+    assert s.needs_work(cand, "sha256:x", "env")[0] is True
+    s.update("sha256:x", rules_revision=st.RULES_REVISION)
+    assert s.needs_work(cand, "sha256:x", "env")[0] is False

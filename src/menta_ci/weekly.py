@@ -24,7 +24,7 @@ from .pipeline import CandidateRun, run_candidate
 from .plan import Upstream, resolve_upstream
 from .reconcile import reconcile_all
 from .source import SourceError, packaging_commit
-from .store import Store
+from .store import RULES_REVISION, Store
 from .targets import DEFAULT_POLICY, Target, load_targets
 from .build import resolve_chain
 from .transport import Transport, TransportError
@@ -206,7 +206,7 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     if held["state"] == "DISCOVERED":
         store.transition(cid, "VALIDATING", "preflight validation", expect="DISCOVERED")
     else:                                                          # the same work is being retried (transient failure): it re-enters at validation
-        store.transition(cid, "VALIDATING", f"retry after {held['state']}", expect=held["state"])
+        store.transition(cid, "VALIDATING", f"retry after {held['state']}", expect=held["state"], rules_revision=RULES_REVISION)
     pool_debs = tuple(sorted((cfg.state_dir / "pool").glob("*/*.deb")))
     shutil.rmtree(work / "preflight", ignore_errors=True)          # every attempt starts clean: leftovers of an earlier attempt must never leak into this one
     try:
