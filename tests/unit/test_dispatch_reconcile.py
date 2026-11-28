@@ -391,3 +391,13 @@ def test_dispatch_without_a_ref_uses_the_repositorys_default_branch():
         return (200, {"default_branch": "master"}) if method == "GET" else (204, {})
     assert GitHubTransport("t", allow_remote=True, request=req).dispatch(REPO, WF, "", {"candidate_id": "c"}, "n") is None
     assert calls[-1][2]["ref"] == "refs/heads/master"
+
+
+def test_the_token_never_follows_a_redirect_to_another_host():
+    import urllib.request
+    from menta_ci.transport import _DropAuthOnCrossHostRedirect
+    h = _DropAuthOnCrossHostRedirect()
+    req = urllib.request.Request("https://api.github.com/repos/o/r/actions/artifacts/1/zip", headers={"Authorization": "Bearer secret"})
+    other = h.redirect_request(req, None, 302, "Found", {}, "https://pipelines.actions.githubusercontent.com/blob?sig=x")
+    same = h.redirect_request(req, None, 302, "Found", {}, "https://api.github.com/elsewhere")
+    assert other.get_header("Authorization") is None and same.get_header("Authorization") == "Bearer secret"
