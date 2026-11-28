@@ -15,3 +15,8 @@ sys.path.insert(0,"tests/integration")
 import test_phase2_rules as T
 r=T.abi(t/"abi", dict(funcs=("zq_a",)), dict(funcs=("zq_a",), sig="long {f}(int x)"))[0]
 print(r.status, r.summary, r.evidence)
+(pc/"zzdep.pc").write_text("Name: zzdep\nDescription: d\nVersion: 1\nRequires: zzq\nCflags: -I/opt/zzdep/inc\n")
+for d in ("0","1","2","3"):
+    for m in ("zzq","zzdep"):
+        p=subprocess.run(["pkg-config","--cflags-only-I","--maximum-traverse-depth="+d,m],env=env,capture_output=True,text=True); print("DEPTH",d,m,repr(p.stdout),p.returncode)
+p=subprocess.run(["pkg-config","--cflags-only-I","zzq"],env=env,capture_output=True,text=True); print("DEPTH none",repr(p.stdout))
