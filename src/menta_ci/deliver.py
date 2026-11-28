@@ -36,7 +36,7 @@ def gh_publish_assets(repo: str, runner=subprocess.run) -> Callable[[str, list[P
 
 def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore, repo: str, publish_assets: Callable[[str, list[Path]], None],
             validator, public_key, results_for: Callable[[str], list], actor: str = "menta-ci",
-            asset_uri: Callable[[str, Path], str] | None = None) -> dict[str, str]:
+            asset_uri: Callable[[str, Path], str] | None = None, fetch_bundle: Callable[[dict, dict], Path] | None = None) -> dict[str, str]:
     """Deliver every VERIFIED candidate; returns {candidate_id: PUBLISHED | REVIEW: reason}. Each one is isolated from the others."""
     out: dict[str, str] = {}
     for rec in store.all():
@@ -47,8 +47,20 @@ def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore
             record = auths.get(rec["authorization_id"])
             body = au.verify(record, public_key, dt.datetime.strptime(record["body"]["issued_at"], au.FMT).replace(tzinfo=dt.timezone.utc))
             bundle = Path(rec["evidence"]["bundle_dir"])
+            if not any(bundle.glob("*.deb")):
+                # verification and delivery usually run on different machines: the bundle's recorded path is gone, so fetch the very same artifact again
+                # and insist on the digest recorded when it was verified
+                if fetch_bundle is None:
+                    raise ArtifactError(f"bundle {bundle} is no longer available")
+                bundle = fetch_bundle(rec, body)
+                from .reconcile import bundle_digest
+                want = rec["evidence"].get("bundle_digest")
+                if want and bundle_digest(bundle) != want:
+                    raise ArtifactError("the re-downloaded bundle differs from the one that was verified")
             tag = release_tag(cid)
             debs = [p for p in sorted(bundle.glob("*.deb")) if not p.name.split("_")[0].endswith("-dbgsym")]
+            if not debs:
+                raise ArtifactError("the bundle contains no packages")
             publish_assets(tag, debs)
             uri = (lambda p: asset_uri(tag, p)) if asset_uri else (lambda p: f"https://github.com/{repo}/releases/download/{tag}/{p.name}")
             accept_verified_bundle(artifacts, bundle, body, rec["authorization_id"], results_for(cid), uri, validator, actor)
@@ -56,7 +68,12 @@ def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore
             out[cid] = "PUBLISHED"
         except Exception as e:                                   # noqa: BLE001 - one bad candidate must not stop the others
             reason = f"{type(e).__name__}: {str(e)[:200]}"
+            attempts = int(rec.get("evidence", {}).get("delivery_attempts", 0)) + 1
             try:
+                if attempts < 3:                                 # delivery is retried in place (the verified build is still good); only then is a human told
+                    store.update(cid, evidence={**rec.get("evidence", {}), "delivery_attempts": attempts, "delivery_error": reason})
+                    out[cid] = f"RETRY {attempts}/3: {reason}"
+                    continue
                 store.transition(cid, "REVIEW", f"delivery refused: {reason}", expect="VERIFIED")
             except Exception:                                    # noqa: BLE001
                 pass

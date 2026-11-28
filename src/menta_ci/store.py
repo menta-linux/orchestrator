@@ -135,7 +135,7 @@ class Store:
         if any(r["state"] in IN_FLIGHT or r["state"] == "DISCOVERED" for r in recs):
             return False, "already in flight"
         last = max(recs, key=lambda r: r["history"][-1]["at"])
-        transient = lambda st, why: (st == "FAIL" and "worker build failed: REFUSED" in why) or (st == "REVIEW" and why.startswith("final verification: BLD-002"))
+        transient = lambda st, why: (st == "FAIL" and "worker build failed: REFUSED" in why) or (st == "REVIEW" and why.startswith(("final verification: BLD-002", "delivery refused")))
         refused = transient(last["state"], last["history"][-1]["reason"])
         if last["state"] == "FAIL" and not refused:
             return False, "failed deterministically for these exact inputs: a packaging, source or policy change is required"

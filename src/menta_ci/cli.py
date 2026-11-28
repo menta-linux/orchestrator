@@ -306,8 +306,15 @@ def _orchestrate(a) -> int:
     if a.deliver_to:
         from . import accept_flow, deliver as dl
         from .artifacts_layer import ArtifactStore
+        from .reconcile import artifact_name
+
+        def fetch_bundle(rec, body):
+            repo = body["repository"]
+            run_id = rec["evidence"]["run_id"]
+            art = next(x for x in tr.list_artifacts(repo, run_id) if x.name == artifact_name(rec["candidate_id"]))
+            return tr.download_artifact(repo, art, a.work / "redelivery" / rec["candidate_id"][7:23])
         delivered = dl.deliver(store, auths, ArtifactStore(a.deliver_to), a.artifacts_repo, dl.gh_publish_assets(a.artifacts_repo),
-                               accept_flow.snapshot_validator(a.cache), pub, lambda cid: outs[cid].results if cid in outs else [])
+                               accept_flow.snapshot_validator(a.cache), pub, lambda cid: outs[cid].results if cid in outs else [], fetch_bundle=fetch_bundle)
         for c, v in delivered.items():
             report.setdefault(c, {})["delivery"] = v
     print(json.dumps(report, indent=1, sort_keys=True))
