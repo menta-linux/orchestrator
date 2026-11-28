@@ -20,6 +20,7 @@ from .states import can_transition
 ENV_RETRY = ("REVIEW", "BLOCKED_DEPENDENCY")
 GOOD = ("BUILT", "VERIFIED", "PUBLISHED")
 IN_FLIGHT = ("VALIDATING", "AUTHORIZED", "DISPATCHED")
+STALE_VALIDATION = dt.timedelta(hours=6)          # longest plausible preflight; beyond it the run was killed or timed out
 
 
 class StateError(Exception):
@@ -116,7 +117,16 @@ class Store:
             return rec
 
     # ------------------------------------------------------------ when is work needed?
+    def _age(self, rec: dict) -> dt.timedelta:
+        now = dt.datetime.strptime(now_iso(self.clock), "%Y-%m-%dT%H:%M:%SZ")
+        return now - dt.datetime.strptime(rec["history"][-1]["at"], "%Y-%m-%dT%H:%M:%SZ")
+
     def needs_work(self, candidate: dict, candidate_id: str, env_digest: str) -> tuple[bool, str]:
+        recs = self.find_key(dedupe_key(candidate))
+        for r in recs:
+            # a run that was killed or timed out leaves its candidate VALIDATING forever: after the longest plausible validation, treat it as crashed
+            if r["state"] == "VALIDATING" and self._age(r) > STALE_VALIDATION:
+                self.transition(r["candidate_id"], "INFRA_ERROR", "validation never finished (the run was killed or timed out)", expect="VALIDATING")
         recs = self.find_key(dedupe_key(candidate))
         if not recs:
             return True, "new work"

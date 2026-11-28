@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import shutil
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -191,8 +192,13 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     store.create(cid, cand, node.repo, version, snap.digest())
     store.transition(cid, "VALIDATING", "preflight validation", expect="DISCOVERED")
     pool_debs = tuple(sorted((cfg.state_dir / "pool").glob("*/*.deb")))
-    run = cfg.preflight(repo_dir, tarball, sha, version, native.name, work / "preflight", cfg.arch, production=False, pool_dirs=pool_dirs,
-                        pool_debs=pool_debs, snapshot_provider=lambda t: snap, policy_dir=cfg.policy_dir)
+    shutil.rmtree(work / "preflight", ignore_errors=True)          # every attempt starts clean: leftovers of an earlier attempt must never leak into this one
+    try:
+        run = cfg.preflight(repo_dir, tarball, sha, version, native.name, work / "preflight", cfg.arch, production=False, pool_dirs=pool_dirs,
+                            pool_debs=pool_debs, snapshot_provider=lambda t: snap, policy_dir=cfg.policy_dir)
+    except Exception as e:                                          # noqa: BLE001 - a crash is a transient infrastructure error of THIS candidate, retried next run
+        store.transition(cid, "INFRA_ERROR", f"preflight crashed: {type(e).__name__}: {str(e)[:200]}", expect="VALIDATING")
+        raise
     summary = [{"rule": r.rule_id, "status": r.status, "summary": r.summary[:160]} for r in run.results if r.status not in ("PASS", "NOT_APPLICABLE", "INFO")]
     if run.candidate_id and run.candidate_id != cid:
         raise RuntimeError(f"candidate id drift between decision and preflight ({cid[:19]} vs {run.candidate_id[:19]})")

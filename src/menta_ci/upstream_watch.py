@@ -3,6 +3,7 @@ is *generated* from it and from the package's upstream URL (debian/control Homep
 (escape hatch for upstreams that are not on GitHub). Nothing here knows a package name."""
 from __future__ import annotations
 
+import os
 import re
 import tempfile
 import urllib.request
@@ -37,8 +38,15 @@ def _get(url: str) -> str:
         return r.read().decode("utf-8", "replace")
 
 
+def base() -> str:
+    """The GitHub origin; overridable (MENTA_CI_GITHUB_BASE) so the whole flow can be rehearsed against a fake GitHub."""
+    return os.environ.get("MENTA_CI_GITHUB_BASE", "https://github.com").rstrip("/")
+
+
 def github_slug(url: str) -> tuple[str, str] | None:
     m = re.match(r"^(?:https?://|git@)(?:www\.)?github\.com[/:]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url.strip())
+    if m is None and base() != "https://github.com":
+        m = re.match(rf"^{re.escape(base())}/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url.strip())
     return (m.group(1), m.group(2)) if m else None
 
 
@@ -46,10 +54,10 @@ def latest_tag(owner: str, repo: str, fetch=_get, releases_only: bool = False) -
     """Highest release tag shown on the public releases page (no API token, no API rate limit); with `releases_only` False an upstream that
     only pushes tags (no GitHub releases) is read from its tags page."""
     pat = rf"/{re.escape(owner)}/{re.escape(repo)}/releases/tag/(v?\d[\d.]*)"
-    tags = sorted(set(re.findall(pat, fetch(f"https://github.com/{owner}/{repo}/releases"))))
+    tags = sorted(set(re.findall(pat, fetch(f"{base()}/{owner}/{repo}/releases"))))
     if not tags and not releases_only:
         tags = sorted(set(re.findall(rf"/{re.escape(owner)}/{re.escape(repo)}/archive/refs/tags/(v?\d[\d.]*)\.tar\.gz",
-                                     fetch(f"https://github.com/{owner}/{repo}/tags"))))
+                                     fetch(f"{base()}/{owner}/{repo}/tags"))))
     if not tags:
         raise WatchError(f"no releases or tags found at github.com/{owner}/{repo}")
     best = tags[0]
@@ -61,7 +69,7 @@ def latest_tag(owner: str, repo: str, fetch=_get, releases_only: bool = False) -
 
 def release_asset(owner: str, repo: str, tag: str, fetch=_get) -> tuple[str, str] | None:
     """(file prefix, extension) of the release's source tarball asset, if upstream attaches one (it then contains what the tag archive lacks)."""
-    page = fetch(f"https://github.com/{owner}/{repo}/releases/expanded_assets/{tag}")
+    page = fetch(f"{base()}/{owner}/{repo}/releases/expanded_assets/{tag}")
     found = []
     for name in re.findall(rf"/{re.escape(owner)}/{re.escape(repo)}/releases/download/{re.escape(tag)}/([^\"'?#]+)", page):
         m = ASSET.match(name)
@@ -73,9 +81,9 @@ def release_asset(owner: str, repo: str, tag: str, fetch=_get) -> tuple[str, str
 def render(spec: Spec, fetch=_get) -> str:
     o, r, src = spec.owner, spec.repo, spec.source
     if spec.policy == "snapshot":
-        base = spec.snapshot_base or latest_tag(o, r, fetch).lstrip("v")
+        start = spec.snapshot_base or latest_tag(o, r, fetch).lstrip("v")
         return (f"version=4\n# generated from debian/menta-ci.toml (release_policy = \"snapshot\"): rolling snapshots of upstream's default branch\n"
-                f"opts=\"mode=git,pretty={base}+git%cd.%h,gitmode=full\" \\\nhttps://github.com/{o}/{r}.git HEAD\n")
+                f"opts=\"mode=git,pretty={start}+git%cd.%h,gitmode=full\" \\\n{base()}/{o}/{r}.git HEAD\n")
     try:
         tag = latest_tag(o, r, fetch, releases_only=True)
         asset = release_asset(o, r, tag, fetch)
@@ -84,11 +92,11 @@ def render(spec: Spec, fetch=_get) -> str:
     if asset:
         prefix, ext = asset
         return ("version=4\n# generated from debian/menta-ci.toml (release_policy = \"releases\"): the release's source tarball asset\n"
-                f"opts=\"downloadurlmangle=s%.*/{o}/{r}/releases/tag/(v?)([\\d.]+)$%https://github.com/{o}/{r}/releases/download/$1$2/{prefix}-$2.tar.{ext}%,\\\n"
+                f"opts=\"downloadurlmangle=s%.*/{o}/{r}/releases/tag/(v?)([\\d.]+)$%{base()}/{o}/{r}/releases/download/$1$2/{prefix}-$2.tar.{ext}%,\\\n"
                 f"filenamemangle=s%.*/{o}/{r}/releases/tag/v?([\\d.]+)$%{src}-$1.tar.{ext}%\" \\\n"
-                f"https://github.com/{o}/{r}/releases \\\n    .*/{o}/{r}/releases/tag/v?([\\d.]+)\n")
+                f"{base()}/{o}/{r}/releases \\\n    .*/{o}/{r}/releases/tag/v?([\\d.]+)\n")
     return ("version=4\n# generated from debian/menta-ci.toml (release_policy = \"releases\"): upstream attaches no release asset, use the tag archive\n"
-            f"opts=\"filenamemangle=s%(?:.*?)?v?(\\d[\\d.]*)\\.tar\\.gz%{src}-$1.tar.gz%\" \\\nhttps://github.com/{o}/{r}/tags \\\n    (?:.*?/)?v?(\\d[\\d.]*)\\.tar\\.gz\n")
+            f"opts=\"filenamemangle=s%(?:.*?)?v?(\\d[\\d.]*)\\.tar\\.gz%{src}-$1.tar.gz%\" \\\n{base()}/{o}/{r}/tags \\\n    (?:.*?/)?v?(\\d[\\d.]*)\\.tar\\.gz\n")
 
 
 def _source_and_homepage(pkg_repo: Path) -> tuple[str, str]:

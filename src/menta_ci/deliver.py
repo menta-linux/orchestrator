@@ -35,7 +35,8 @@ def gh_publish_assets(repo: str, runner=subprocess.run) -> Callable[[str, list[P
 
 
 def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore, repo: str, publish_assets: Callable[[str, list[Path]], None],
-            validator, public_key, results_for: Callable[[str], list], actor: str = "menta-ci") -> dict[str, str]:
+            validator, public_key, results_for: Callable[[str], list], actor: str = "menta-ci",
+            asset_uri: Callable[[str, Path], str] | None = None) -> dict[str, str]:
     """Deliver every VERIFIED candidate; returns {candidate_id: PUBLISHED | REVIEW: reason}. Each one is isolated from the others."""
     out: dict[str, str] = {}
     for rec in store.all():
@@ -49,7 +50,7 @@ def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore
             tag = release_tag(cid)
             debs = [p for p in sorted(bundle.glob("*.deb")) if not p.name.split("_")[0].endswith("-dbgsym")]
             publish_assets(tag, debs)
-            uri = lambda p: f"https://github.com/{repo}/releases/download/{tag}/{p.name}"
+            uri = (lambda p: asset_uri(tag, p)) if asset_uri else (lambda p: f"https://github.com/{repo}/releases/download/{tag}/{p.name}")
             accept_verified_bundle(artifacts, bundle, body, rec["authorization_id"], results_for(cid), uri, validator, actor)
             store.transition(cid, "PUBLISHED", f"accepted into its channel ({tag})", expect="VERIFIED")
             out[cid] = "PUBLISHED"

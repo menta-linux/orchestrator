@@ -180,3 +180,19 @@ def test_dedupe_key_ignores_only_the_environment():
     assert dedupe_key({**CAND, "environment_digest": "0" * 64}) == base
     for k, v in (("packaging_commit", "d" * 40), ("source_sha256", "0" * 64), ("target", "sid"), ("policy_digest", "0" * 64), ("upstream_version", "9")):
         assert dedupe_key({**CAND, k: v}) != base
+
+
+def test_a_killed_validation_does_not_block_its_version_forever(tmp_path):
+    import datetime as dt
+    from menta_ci.store import Store
+    t = [dt.datetime(2026, 12, 7, 9, 0, tzinfo=dt.timezone.utc)]
+    store = Store(tmp_path, clock=lambda: t[0])
+    cand = {"schema_version": 1, "source_package": "p", "upstream_version": "1", "source_sha256": "a" * 64, "packaging_commit": "b" * 40, "target": "trixie",
+            "architecture": "amd64", "environment_digest": "d" * 64, "policy_digest": "e" * 64}
+    cid = "sha256:" + "1" * 64
+    store.create(cid, cand, "pkg-p", "1", "d" * 64)
+    store.transition(cid, "VALIDATING", "preflight validation", expect="DISCOVERED")
+    assert store.needs_work(cand, cid, "d" * 64) == (False, "already in flight")      # a run that is still going is left alone
+    t[0] += dt.timedelta(hours=7)                                                     # the run died long ago
+    need, why = store.needs_work(cand, cid, "d" * 64)
+    assert need and "INFRA_ERROR retry" in why and store.get(cid)["state"] == "INFRA_ERROR"
