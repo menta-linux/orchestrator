@@ -28,6 +28,25 @@ def policy_digest(policy_dir: Path) -> str:
     return h.hexdigest()
 
 
+def content_digest(path: Path) -> str:
+    """Digest of what an archive *contains*: the decompressed stream. GitHub regenerates tag archives, so the compressed bytes of an unchanged tag differ
+    from fetch to fetch while the content does not; tamper detection must compare content, never compression."""
+    import bz2
+    import gzip
+    import lzma
+    opener = {".gz": gzip.open, ".tgz": gzip.open, ".xz": lzma.open, ".bz2": bz2.open}.get(path.suffix)
+    if opener is None:
+        return sha256_file(path)
+    h = hashlib.sha256()
+    try:
+        with opener(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except (OSError, EOFError, lzma.LZMAError):
+        return sha256_file(path)
+    return h.hexdigest()
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:

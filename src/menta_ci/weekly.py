@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import archive, authorization as au, discovery, menta_toml
-from .candidate import candidate_id, policy_digest, sha256_file
+from .candidate import candidate_id, content_digest, policy_digest, sha256_file
 from .dispatch import DispatchRefused, dispatch
 from .final_gate import default_final_gate
 from .graph import build_graph, load_source
@@ -54,6 +54,7 @@ class WeeklyConfig:
     checkout: Callable[[discovery.Repo], Path] | None = None
     workflow: str = "build.yml"
     ref: str = "refs/heads/main"
+    mirror: Callable[[Path, str], str] | None = None      # (tarball, sha256) -> URL the worker downloads exactly these bytes from
 
 
 @dataclass
@@ -177,7 +178,7 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     except (FetchError, OSError) as e:
         return {"state": "INFRA_ERROR", "reason": f"source acquisition failed: {e}"}
     sha = sha256_file(tarball)
-    same, first = store.note_source(node.source, version, sha)
+    same, first = store.note_source(node.source, version, content_digest(tarball))
     if not same:
         good_this_run[(node.source, native.base)] = "REVIEW"
         return {"state": "REVIEW", "reason": f"upstream asset for {node.source} {version} changed ({first[:12]} -> {sha[:12]}): quarantined, never accepted automatically"}
@@ -211,6 +212,12 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
         store.transition(cid, "REVIEW", "no signing key configured: cannot authorize", expect="VALIDATING")
         return {"state": "REVIEW", "reason": "no signing key", "candidate_id": cid}
     used = run.probe.used.target if run.probe and run.probe.used else native.name
+    if cfg.mirror is not None:
+        try:                       # the worker must get EXACTLY the bytes that were validated, whatever the origin serves later (GitHub regenerates tag archives)
+            url = cfg.mirror(tarball, sha)
+        except Exception as e:     # noqa: BLE001
+            store.transition(cid, "INFRA_ERROR", f"source mirror failed: {type(e).__name__}: {str(e)[:150]}", expect="VALIDATING")
+            return {"state": "INFRA_ERROR", "reason": f"source mirror failed: {e}", "candidate_id": cid}
     try:
         rec = au.issue(priv, repository=f"{cfg.org}/{repo_dir.name}", workflow=cfg.workflow, candidate={**cand, "environment_digest": snap.digest()}, candidate_id=cid,
                        build_environment=used, version=run.version, source={"url": url if url.startswith("https://") else "https://invalid.example/" + tarball.name,

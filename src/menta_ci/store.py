@@ -150,7 +150,7 @@ class Store:
     def note_source(self, source: str, upstream: str, sha256: str) -> tuple[bool, str]:
         """First sighting is recorded; a *different* digest later under the same version is quarantined, never accepted."""
         with self._lock():
-            p = self.root / "sources" / f"{source}__{upstream}.json"
+            p = self.root / "sources" / f"{source}__{upstream}.content.json"
             if p.exists():
                 seen = json.loads(p.read_text())
                 return (seen["sha256"] == sha256), seen["sha256"]

@@ -193,7 +193,8 @@ def main(argv: list[str] | None = None) -> int:
         problems = []
         if a.report and a.report.exists():
             try:
-                problems = [(e["repo"], e["reason"]) for e in json.loads(a.report.read_text()).get("entries", []) if e.get("kind") == "package" and e.get("state") in ("REVIEW", "FAIL")]
+                problems = [(e["repo"], e["reason"]) for e in json.loads(a.report.read_text()).get("entries", [])
+                            if e.get("repo") and not e.get("candidate_id") and e.get("state") in ("REVIEW", "FAIL", "INFRA_ERROR") and e.get("reason")]
             except (ValueError, KeyError):
                 pass
         print(attention.render(attention.collect(Store(a.state / "state")), problems), end="")
@@ -266,7 +267,7 @@ def _orchestrate(a) -> int:
     from .weekly import WeeklyConfig, run_weekly
     if a.cmd == "weekly":
         import os
-        from . import discovery
+        from . import discovery, mirror
         local = a.local
         if not local:                                          # read-only: list and clone the organization's pkg-* repositories at pinned heads
             token = os.environ.get("GH_TOKEN")
@@ -277,7 +278,8 @@ def _orchestrate(a) -> int:
             discovery.clone_repos(discovery.list_org_repos(a.org, token=token), local, token)
         transport = _transport(a) if (a.dispatch or a.allow_remote) else None
         cfg = WeeklyConfig(repos_dir=local, state_dir=a.state, work_dir=a.work, public_key=a.public_key, targets=a.target, private_key=a.private_key,
-                           transport=transport, org=a.org, dispatch_enabled=a.dispatch, only=a.only, include_current=a.include_current)
+                           transport=transport, org=a.org, dispatch_enabled=a.dispatch, only=a.only, include_current=a.include_current,
+                           mirror=(mirror.gh_mirror(os.environ["MENTA_CI_SOURCE_MIRROR"]) if a.dispatch and os.environ.get("MENTA_CI_SOURCE_MIRROR") else None))
         json.dump(run_weekly(cfg).to_dict(), sys.stdout, indent=1, sort_keys=True, default=str)
         print()
         return 0

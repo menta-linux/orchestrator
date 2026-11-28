@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     permissions:
-      contents: read
+      contents: write            # only to mirror the authorized upstream sources as release assets of THIS repository (MENTA_CI_MIRROR_TOKEN)
       issues: write
     environment: orchestrator          # protected environment: App credentials and the signing key exist only here
     env:
@@ -81,6 +81,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SIGNING_KEY: ${{ secrets.MENTA_CI_SIGNING_KEY }}
           PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+          MENTA_CI_SOURCE_MIRROR: ${{ github.repository }}
+          MENTA_CI_MIRROR_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           umask 077

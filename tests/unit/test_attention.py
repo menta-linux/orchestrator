@@ -25,3 +25,10 @@ def test_nothing_to_do_renders_nothing():
 
 def test_unresolvable_upstreams_are_listed():
     assert "upstream cannot be resolved" in attention.render([], [("pkg-x", "no tags")])
+
+
+def test_the_actual_findings_are_shown_not_just_the_state():
+    r = rec("pkg-x", "trixie", "REVIEW", "2026-01-01", "preflight REVIEW")
+    r["evidence"] = {"preflight": [{"rule": "PKG-003", "status": "REVIEW", "summary": "pkg-config could not evaluate the module"}, {"rule": "BLD-001", "status": "PASS", "summary": "ok"}]}
+    text = attention.render([r])
+    assert "PKG-003: pkg-config could not evaluate the module" in text and "BLD-001" not in text

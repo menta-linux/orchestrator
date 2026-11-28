@@ -29,7 +29,10 @@ def render(items: list[dict], upstream_problems: list[tuple[str, str]] = ()) -> 
     lines = ["Menta CI needs attention. Everything not listed here is up to date or updating by itself.", ""]
     for r in sorted(items, key=lambda r: (r["state"], r.get("repo", ""))):
         cand = r.get("candidate", {})
-        lines.append(f"- **{r.get('repo', '?')}** `{r.get('version', '?')}` ({cand.get('target', '?')}): `{r['state']}` — {r['history'][-1]['reason']}")
+        why = r["history"][-1]["reason"]
+        findings = [f for f in (r.get("evidence", {}).get("preflight") or []) if isinstance(f, dict) and f.get("status") in ("FAIL", "REVIEW", "INFRA_ERROR")]
+        detail = "; ".join(f"{f['rule']}: {f['summary']}" for f in findings[:3])
+        lines.append(f"- **{r.get('repo', '?')}** `{r.get('version', '?')}` ({cand.get('target', '?')}): `{r['state']}` — {detail or why}")
     for repo, why in upstream_problems:
         lines.append(f"- **{repo}**: upstream cannot be resolved — {why}")
     kinds = sorted({r["state"] for r in items})

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from pathlib import Path
 
+from .. import pcfile
 from ..debian import SourceControl, applies_to_arch, relation_names
 from ..detectors import elf, protocol, sharedlib
 from ..ownership import Ownership
@@ -77,41 +77,25 @@ def _pcdirs(staging: Path) -> list[Path]:
     return protocol._pc_dirs(staging)
 
 
-_ROOT_ONLY_DEPTH: list[str] = []
-
-
-def _root_only_depth() -> str:
-    """pkgconf 1.x counts the traversal depth one higher than 2.x: 'the module itself, none of its Requires' is 2 there, 1 here."""
-    if not _ROOT_ONLY_DEPTH:
-        v = subprocess.run(["pkg-config", "--version"], capture_output=True, text=True).stdout.strip()
-        _ROOT_ONLY_DEPTH.append("2" if v.startswith("1.") else "1")
-    return _ROOT_ONLY_DEPTH[0]
-
-
-def _pk(env: dict, *args: str) -> subprocess.CompletedProcess:
-    args = tuple(f"--maximum-traverse-depth={_root_only_depth()}" if a == "--maximum-traverse-depth=1" else a for a in args)
-    return subprocess.run(["pkg-config", *args], env=env, capture_output=True, text=True)
-
-
 def pkg003_pkgconfig(staging: Path, own: Ownership, ctl: SourceControl, target: str, repro: str) -> list[Result]:
     pcdirs = _pcdirs(staging)
     if not pcdirs:
         return [Result("PKG-003", "NOT_APPLICABLE", target, "no pkg-config metadata in the installed tree", {},
                        tool=TOOL, reproduction=repro)]
-    env = {**os.environ, "PKG_CONFIG_PATH": os.pathsep.join(map(str, pcdirs))}
     out: list[Result] = []
     for d in pcdirs:
         for pc in sorted(d.glob("*.pc")):
             mod, rel = pc.stem, pc.relative_to(staging).as_posix()
             owners = sorted(own.owners.get(rel, ()))
-            cf = _pk(env, "--cflags-only-I", "--maximum-traverse-depth=1", mod)
-            lf = _pk(env, "--libs", "--maximum-traverse-depth=1", mod)
-            if cf.returncode or lf.returncode:
-                out.append(Result("PKG-003", "REVIEW", target, f"{mod}: pkg-config could not evaluate the module",
-                                  {"module": mod, "stderr": (cf.stderr + lf.stderr).strip()[-400:]},
-                                  expected="module resolves in the isolated search root",
-                                  actual=(cf.stderr + lf.stderr).strip()[-200:], tool=TOOL, reproduction=repro))
+            try:
+                parsed = pcfile.parse(pc, staging)            # what THIS module declares: no dependence on which -dev packages the host has
+            except OSError as e:
+                out.append(Result("PKG-003", "REVIEW", target, f"{mod}: the .pc file could not be read", {"module": mod, "error": str(e)},
+                                  expected="a readable .pc file", actual=str(e)[:200], tool=TOOL, reproduction=repro))
                 continue
+            cflags, libs = parsed.flags("Cflags"), parsed.flags("Libs")
+            cf = type("F", (), {"stdout": " ".join(cflags)})
+            lf = type("F", (), {"stdout": " ".join(libs)})
             idirs = [t[2:] for t in cf.stdout.split() if t.startswith("-I")]
             ldirs = [t[2:] for t in lf.stdout.split() if t.startswith("-L")]
             lnames = [t[2:] for t in lf.stdout.split() if t.startswith("-l")]

@@ -7,10 +7,11 @@ itself) names a directory inside the install tree holding XML files whose root e
 from __future__ import annotations
 
 import os
-import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
+
+from .. import pcfile
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,6 @@ def detect(root: Path) -> list[ProtocolComponent]:
     pcdirs = _pc_dirs(root)
     if not pcdirs:
         return []
-    env = {**os.environ, "PKG_CONFIG_LIBDIR": os.pathsep.join(map(str, pcdirs)), "PKG_CONFIG_PATH": ""}
     found: list[ProtocolComponent] = []
     for pcdir in pcdirs:
         # architecture-independent .pc files only: <prefix>/share/pkgconfig
@@ -50,12 +50,12 @@ def detect(root: Path) -> list[ProtocolComponent]:
             continue
         for pc in sorted(pcdir.glob("*.pc")):
             module = pc.stem
-            pv = subprocess.run(["pkg-config", "--print-variables", module], env=env, capture_output=True, text=True)
-            if pv.returncode != 0:
+            try:
+                variables = pcfile.parse(pc, root).expanded_variables()
+            except OSError:
                 continue
-            for var in sorted(pv.stdout.split()):
-                val = subprocess.run(["pkg-config", "--variable", var, module], env=env,
-                                     capture_output=True, text=True).stdout.strip()
+            for var in sorted(variables):
+                val = variables[var].strip()
                 if not val.startswith("/"):
                     continue
                 d = root / val.lstrip("/")
