@@ -113,7 +113,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sleep 1500
+          n=$(python3 -c 'import json; print(sum(1 for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DISPATCHED"))' 2>/dev/null || echo 1)
+          [ "$n" -gt 0 ] && sleep 1500          # nothing was dispatched this week: no workers to wait for
           gh workflow run reconcile.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
