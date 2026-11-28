@@ -31,9 +31,9 @@ def test_releases_policy_falls_back_to_the_tag_archive():
 
 
 def test_snapshot_policy_rolls_on_upstream_head_with_an_explicit_or_derived_base():
-    assert "pretty=3.1+git%cd.%h" in uw.render(uw.Spec("p", "own", "proj", "snapshot", "3.1"), fake())
+    assert "pretty=3.1+git%cd.t%ct.%h" in uw.render(uw.Spec("p", "own", "proj", "snapshot", "3.1"), fake())
     w = uw.render(uw.Spec("p", "own", "proj", "snapshot"), fake())
-    assert "pretty=1.10.0+git%cd.%h" in w and "https://github.com/own/proj.git HEAD" in w
+    assert "pretty=1.10.0+git%cd.t%ct.%h" in w and "https://github.com/own/proj.git HEAD" in w
 
 
 def test_github_slug_forms():
@@ -84,7 +84,7 @@ def test_tags_only_upstream_falls_back_to_the_tag_archive_and_a_tag_derived_snap
     tags = '<a href="/own/proj/archive/refs/tags/v0.9.tar.gz">a</a><a href="/own/proj/archive/refs/tags/v0.10.tar.gz">b</a>'
     f = lambda url: tags if url.endswith("/tags") else "<html></html>"
     assert "github.com/own/proj/tags" in uw.render(uw.Spec("proj", "own", "proj", "releases"), f)
-    assert "pretty=0.10+git" in uw.render(uw.Spec("proj", "own", "proj", "snapshot"), f)
+    assert "pretty=0.10+git%cd.t%ct" in uw.render(uw.Spec("proj", "own", "proj", "snapshot"), f)
 
 
 def test_fetch_tree_has_the_generated_watch_and_the_real_changelog(tmp_path):
@@ -96,3 +96,12 @@ def test_fetch_tree_has_the_generated_watch_and_the_real_changelog(tmp_path):
     assert (tree / "debian/watch").read_text().startswith("version=4") and "proj-src (1.9.1-1menta1)" in (tree / "debian/changelog").read_text()
     (tmp_path / "e").mkdir()
     assert uw.fetch_tree(_repo(tmp_path / "e", "schema_version = 1\n", watch="version=4\n"), out) is None
+
+
+def test_same_day_snapshots_sort_by_commit_time_and_above_the_older_hash_scheme():
+    from menta_ci.debian import compare_versions
+    older_scheme = "1.29.1+git20261128.b690340d-1menta1"
+    newer_same_day = "1.29.1+git20261128.t1795874695.371d0247-1menta1"
+    later_same_day = "1.29.1+git20261128.t1795880000.00aa0000-1menta1"          # a smaller hash must not matter
+    assert compare_versions(newer_same_day, "gt", older_scheme) and compare_versions(later_same_day, "gt", newer_same_day)
+    assert compare_versions("1.29.1+git20261129.t1.aaaaaaaa-1", "gt", later_same_day)

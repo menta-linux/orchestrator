@@ -67,7 +67,7 @@ def interpret_dehs(raw: str, rc: int = 0, stderr: str = "") -> Upstream:
     cur, latest, url, status = g("debian-uversion"), g("upstream-version"), g("upstream-url"), g("status")
     if root.find("warnings") is not None or root.find("errors") is not None:
         return Upstream("error", cur, detail=" ".join((root.findtext("warnings") or root.findtext("errors") or "").split())[:300])
-    if latest and (not _VERSION_OK.match(latest) or len(latest) > 40):
+    if latest and (not _VERSION_OK.match(latest) or len(latest) > 64):
         return Upstream("malformed-watch", cur, latest[:60] + ("..." if len(latest) > 60 else ""), url[:120],
                         "uscan returned a value that is not a version: debian/watch needs fixing in the pkg-* repository")
     if "newer package available" in status:

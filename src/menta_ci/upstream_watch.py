@@ -82,8 +82,8 @@ def render(spec: Spec, fetch=_get) -> str:
     o, r, src = spec.owner, spec.repo, spec.source
     if spec.policy == "snapshot":
         start = spec.snapshot_base or latest_tag(o, r, fetch).lstrip("v")
-        return (f"version=4\n# generated from debian/menta-ci.toml (release_policy = \"snapshot\"): rolling snapshots of upstream's default branch\n"
-                f"opts=\"mode=git,pretty={start}+git%cd.%h,gitmode=full\" \\\n{base()}/{o}/{r}.git HEAD\n")
+        return (f"version=4\n# generated from debian/menta-ci.toml (release_policy = \"snapshot\"): rolling snapshots of upstream's default branch (the commit timestamp orders several commits of one day; the leading `t` sorts above any hex hash of the old date.hash scheme)\n"
+                f"opts=\"mode=git,pretty={start}+git%cd.t%ct.%h,gitmode=full\" \\\n{base()}/{o}/{r}.git HEAD\n")
     try:
         tag = latest_tag(o, r, fetch, releases_only=True)
         asset = release_asset(o, r, tag, fetch)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from menta_ci import authorization as au
 from menta_ci import deliver as dl
-from menta_ci.artifacts_layer import ArtifactStore
+from menta_ci.artifacts_layer import ArtifactError, ArtifactStore
 from menta_ci.store import Store
 
 
@@ -81,3 +81,12 @@ def test_a_bundle_whose_recorded_path_is_gone_is_fetched_again_and_must_match_th
 def test_the_recorded_asset_url_uses_the_name_github_will_serve():
     assert dl.github_asset_name("caja_1.29.2-1menta1~deb13_amd64.deb") == "caja_1.29.2-1menta1.deb13_amd64.deb"
     assert dl.github_asset_name("libx_1+b2_all.deb") == "libx_1+b2_all.deb"
+
+
+def test_a_candidate_that_is_obsolete_or_a_duplicate_is_superseded_not_retried(tmp_path):
+    class Auths:
+        def get(self, aid): raise ArtifactError("pkg: 1.0 would downgrade 2.0")
+    recs = [{"candidate_id": "sha256:" + "4" * 64, "state": "VERIFIED", "authorization_id": "a", "evidence": {}}]
+    st = _Store(recs)
+    out = dl.deliver(st, Auths(), ArtifactStore(tmp_path / "art"), "o/a", lambda t, f: None, lambda s: [], None, lambda c: [])
+    assert out["sha256:" + "4" * 64].startswith("SUPERSEDED") and st.moves[0][1] == "SUPERSEDED"

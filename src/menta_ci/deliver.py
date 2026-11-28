@@ -74,6 +74,15 @@ def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore
             out[cid] = "PUBLISHED"
         except Exception as e:                                   # noqa: BLE001 - one bad candidate must not stop the others
             reason = f"{type(e).__name__}: {str(e)[:200]}"
+            if "would downgrade" in str(e) or "never published twice" in str(e):
+                # a newer version of this package is already published, or this very version already is (rebuilt, bytes differ): this candidate is obsolete
+                # or a duplicate, which is not an error to retry and not something for a human
+                try:
+                    store.transition(cid, "SUPERSEDED", f"not delivered: {str(e)[:200]}", expect="VERIFIED")
+                except Exception:                                # noqa: BLE001
+                    pass
+                out[cid] = f"SUPERSEDED: {str(e)[:120]}"
+                continue
             attempts = int(rec.get("evidence", {}).get("delivery_attempts", 0)) + 1
             try:
                 if attempts < 3:                                 # delivery is retried in place (the verified build is still good); only then is a human told
