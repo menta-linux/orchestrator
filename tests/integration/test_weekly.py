@@ -329,3 +329,23 @@ def test_weekly_cli_refuses_remote_discovery_without_the_explicit_flag(tmp_path,
     priv, _ = au.generate_keypair(); au.write_keypair(priv, tmp_path / "k")
     rc = cli.main(["weekly", "--state", str(tmp_path / "s"), "--work", str(tmp_path / "w"), "--public-key", str(tmp_path / "k/public.pem"), "--target", "trixie"])
     assert rc == 2 and "--allow-remote" in capsys.readouterr().err
+
+
+def test_a_transient_failure_of_the_same_work_is_retried_and_the_budget_runs_out(w):
+    w.add_repo("pkg-alpha")
+    bad = MockTransport(None, w.tmp / "r", fail_dispatch=True, base_time=NOW.strftime(au.FMT))
+    for n in (1, 2, 3):
+        w.run(transport=bad)
+        assert w.store().all()[0]["state"] == "INFRA_ERROR", n
+        assert sum(1 for h in w.store().all()[0]["history"] if h["to"] == "INFRA_ERROR") == n
+    rep = w.run(transport=bad)                                                  # the third failure used the budget up: a human is told, nothing spins
+    assert [e["state"] for e in rep.entries if e.get("repo") == "pkg-alpha"] == ["SKIPPED"] and "budget exhausted" in rep.entries[0]["reason"]
+
+
+def test_a_worker_that_refused_is_retried_like_an_infrastructure_error(w):
+    w.add_repo("pkg-alpha")
+    w.run(transport=MockTransport(None, w.tmp / "r", auto_complete=False, base_time=NOW.strftime(au.FMT)))
+    cid = next(iter(w.store().all()))["candidate_id"]
+    w.store().transition(cid, "FAIL", "worker build failed: REFUSED", expect="DISPATCHED")
+    rep = w.run()
+    assert [e["state"] for e in rep.entries if e.get("repo") == "pkg-alpha"] == ["DISPATCHED"] or w.store().get(cid)["state"] in ("VERIFIED", "DISPATCHED")

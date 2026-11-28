@@ -71,7 +71,7 @@ jobs:
           set +e
           cd orchestrator
           PYTHONPATH=src python3 -m menta_ci.worker --authorization "$RUNNER_TEMP/authorization.json" --public-key "$RUNNER_TEMP/public.pem" \
-            --checkout "$GITHUB_WORKSPACE/package" --repository "$GITHUB_REPOSITORY" --workflow "$(basename "$GITHUB_WORKFLOW_REF" | cut -d@ -f1)" \
+            --checkout "$GITHUB_WORKSPACE/package" --repository "$GITHUB_REPOSITORY" --workflow "$(ref="${GITHUB_WORKFLOW_REF%%@*}"; echo "${ref##*/}")" \
             --out "$RUNNER_TEMP/out" --workdir "$RUNNER_TEMP/work"
           echo "rc=$?" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

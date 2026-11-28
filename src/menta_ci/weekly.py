@@ -191,8 +191,11 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     if not need:
         good_this_run.setdefault((node.source, native.base), "VERIFIED" if "built" in why else "SKIPPED")
         return {"state": "SKIPPED", "reason": why, "candidate_id": cid}
-    store.create(cid, cand, node.repo, version, snap.digest())
-    store.transition(cid, "VALIDATING", "preflight validation", expect="DISCOVERED")
+    held = store.create(cid, cand, node.repo, version, snap.digest())
+    if held["state"] == "DISCOVERED":
+        store.transition(cid, "VALIDATING", "preflight validation", expect="DISCOVERED")
+    else:                                                          # the same work is being retried (transient failure): it re-enters at validation
+        store.transition(cid, "VALIDATING", f"retry after {held['state']}", expect=held["state"])
     pool_debs = tuple(sorted((cfg.state_dir / "pool").glob("*/*.deb")))
     shutil.rmtree(work / "preflight", ignore_errors=True)          # every attempt starts clean: leftovers of an earlier attempt must never leak into this one
     try:

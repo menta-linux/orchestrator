@@ -227,3 +227,14 @@ def test_every_expression_function_exists_in_github_actions():
             if used:
                 bad[f.name] = sorted(used)
     assert bad == {}, bad
+
+
+def test_the_workflow_file_name_is_derived_from_the_full_workflow_ref():
+    import subprocess
+    text = WORKFLOWS["build-worker.yml"].read_text()
+    snippet = next(l for l in text.splitlines() if '--workflow "' in l)
+    expr = snippet.split('--workflow ', 1)[1].split(" \\")[0]
+    for ref, want in (("menta-linux/pkg-x/.github/workflows/build.yml@refs/heads/master", "build.yml"),
+                      ("menta-linux/pkg-x/.github/workflows/build.yml@refs/heads/feature/a-b", "build.yml")):
+        out = subprocess.run(["bash", "-c", f"echo {expr}"], capture_output=True, text=True, env={"GITHUB_WORKFLOW_REF": ref, "PATH": "/usr/bin:/bin"}).stdout.strip()
+        assert out == want, (ref, out)

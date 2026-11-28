@@ -135,10 +135,11 @@ class Store:
         if any(r["state"] in IN_FLIGHT or r["state"] == "DISCOVERED" for r in recs):
             return False, "already in flight"
         last = max(recs, key=lambda r: r["history"][-1]["at"])
-        if last["state"] == "FAIL":
+        refused = last["state"] == "FAIL" and "worker build failed: REFUSED" in last["history"][-1]["reason"]
+        if last["state"] == "FAIL" and not refused:
             return False, "failed deterministically for these exact inputs: a packaging, source or policy change is required"
-        if last["state"] == "INFRA_ERROR":                       # transient by definition: bounded retries, then a human looks
-            n = sum(1 for r in recs if r["state"] == "INFRA_ERROR")
+        if last["state"] == "INFRA_ERROR" or refused:            # transient by definition (a worker refusal is a disagreement of ours, not a verdict on the package)
+            n = sum(1 for r in recs for h in r["history"] if h["to"] == "INFRA_ERROR" or (h["to"] == "FAIL" and "worker build failed: REFUSED" in h["reason"]))
             return (n < 3, f"INFRA_ERROR retry {n}/3" if n < 3 else "infrastructure retry budget exhausted: needs a maintainer")
         if last["state"] in ENV_RETRY and last["environment_digest"] != env_digest:
             return True, f"previously {last['state']}; the archive environment changed"
