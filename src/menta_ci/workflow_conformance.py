@@ -9,7 +9,7 @@ import re
 
 import yaml
 
-RUN_NAME = "menta-build ${{ substr(inputs.candidate_id, 7, 16) }}"
+RUN_NAME = "menta-build ${{ inputs.candidate_id }}"
 
 
 def conformance_problems(text: str, org: str = "menta-linux") -> list[str]:

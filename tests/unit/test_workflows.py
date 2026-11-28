@@ -120,10 +120,13 @@ def test_worker_always_uploads_the_bundle_and_then_fails_unless_built():
 
 def test_correlation_names_match_the_reconciler_exactly():
     cid = "sha256:" + "0123456789abcdef" * 4
-    expr = lambda s: s.replace("${{ substr(inputs.candidate_id, 7, 16) }}", cid[7:23])          # GitHub's substr(str, start, length)
-    assert expr(wc.RUN_NAME) == run_name(cid)
-    up = next(s for s in steps(load("build-worker.yml")) if str(s.get("uses", "")).startswith("actions/upload-artifact"))
-    assert expr(up["with"]["name"]) == artifact_name(cid)
+    assert wc.RUN_NAME.replace("${{ inputs.candidate_id }}", cid) == run_name(cid)
+    st = steps(load("build-worker.yml"))
+    short = next(s for s in st if s.get("id") == "short")
+    import os, subprocess
+    out = subprocess.run(["bash", "-c", short["run"]], capture_output=True, text=True, env={**os.environ, "CANDIDATE_ID": cid, "GITHUB_OUTPUT": "/dev/stdout"}).stdout.strip()
+    up = next(s for s in st if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+    assert up["with"]["name"].replace("${{ steps.short.outputs.id }}", out.removeprefix("id=")) == artifact_name(cid)
     assert yaml.safe_load((ROOT / "templates/pkg-build.yml").read_text())["run-name"] == wc.RUN_NAME
 
 
@@ -143,7 +146,7 @@ def test_template_conforms_once_rendered_and_pins_exactly_one_commit():
     (lambda t: t.replace("    with:", "    permissions:\n      contents: write\n    with:"), "may only use"),
     (lambda t: t.replace("permissions:\n  contents: read", "permissions:\n  contents: write"), "permissions must be exactly"),
     (lambda t: t.replace("  workflow_dispatch:\n    inputs:", "  workflow_dispatch:\n    inputs:\n      publish:\n        required: false\n        type: string"), "inputs must be exactly"),
-    (lambda t: t.replace("run-name: menta-build ${{ substr(inputs.candidate_id, 7, 16) }}", "run-name: build"), "run-name"),
+    (lambda t: t.replace("run-name: menta-build ${{ inputs.candidate_id }}", "run-name: build"), "run-name"),
     (lambda t: t.replace("      orchestrator_sha: " + "a" * 40, "      orchestrator_sha: " + "c" * 40), "must equal the commit pinned"),
     (lambda t: t + "  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create x\n", "exactly one job"),
     (lambda t: "not: [valid", "not valid YAML"),
@@ -208,3 +211,19 @@ def test_apt_publisher_is_a_pure_self_repairing_publisher_with_a_post_deployment
     assert "--deployed-url" in text and "gpgv --keyring" in text and "build-repo" not in text and "trusted=yes" not in text
     env_secret = [s for s in tsteps("apt/publish.yml") if s.get("env", {}).get("APT_GPG_PRIVATE_KEY")]
     assert env_secret and "secrets.APT_GPG_PRIVATE_KEY" in env_secret[0]["env"]["APT_GPG_PRIVATE_KEY"]
+
+
+# GitHub rejects a workflow file whose expressions call a function it does not have (the whole run fails before starting, with no job and no log).
+GITHUB_FUNCTIONS = {"contains", "startsWith", "endsWith", "format", "join", "toJSON", "fromJSON", "hashFiles", "success", "failure", "always", "cancelled"}
+
+
+def test_every_expression_function_exists_in_github_actions():
+    import re
+    files = [*WORKFLOWS.values(), *(ROOT / "templates").rglob("*.yml")]
+    bad = {}
+    for f in files:
+        for expr in re.findall(r"\$\{\{(.*?)\}\}", f.read_text(), re.S):
+            used = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", expr)) - GITHUB_FUNCTIONS
+            if used:
+                bad[f.name] = sorted(used)
+    assert bad == {}, bad

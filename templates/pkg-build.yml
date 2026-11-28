@@ -1,7 +1,7 @@
 name: build
 # Thin, standardized package workflow. It does NOT discover releases or decide anything: it only runs when the orchestrator dispatches
 # it with identifiers, and the shared worker refuses without a valid signed authorization. Development builds must not publish.
-run-name: menta-build ${{ substr(inputs.candidate_id, 7, 16) }}
+run-name: menta-build ${{ inputs.candidate_id }}
 on:
   workflow_dispatch:
     inputs:

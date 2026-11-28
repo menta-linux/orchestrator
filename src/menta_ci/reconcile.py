@@ -33,7 +33,7 @@ class Outcome:
 
 
 def run_name(candidate_id: str) -> str:
-    return f"menta-build {candidate_id.split(':')[-1][:16]}"
+    return f"menta-build {candidate_id}"
 
 
 def artifact_name(candidate_id: str) -> str:

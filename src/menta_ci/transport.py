@@ -103,7 +103,7 @@ class MockTransport:
         r = self.runs[run_id]
         if not any(r["dir"].iterdir()):
             return []
-        return [Artifact(run_id, "build-" + r["name"].split()[-1], r["expired"])]
+        return [Artifact(run_id, "build-" + r["name"].split()[-1].split(":")[-1][:16], r["expired"])]
 
     def download_artifact(self, repo, artifact, dest):
         r = self.runs[artifact.artifact_id]

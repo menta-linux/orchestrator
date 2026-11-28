@@ -29,6 +29,9 @@ jobs:
         run: |
           [[ "$CANDIDATE_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "bad candidate_id"; exit 2; }
           [[ "$AUTHORIZATION_ID" =~ ^[0-9a-f]{64}$ ]] || { echo "bad authorization_id"; exit 2; }
+      - name: Short build id for the artifact name (expressions have no substring function)
+        id: short
+        run: echo "id=$(printf '%s' "${CANDIDATE_ID#sha256:}" | tr -cd '0-9a-f' | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Fetch the signed authorization (authenticity comes from its signature, not from the transport)
         run: |
           curl --fail --silent --show-error --location --proto '=https' "$AUTH_BASE_URL/$AUTHORIZATION_ID.json" -o "$RUNNER_TEMP/authorization.json"
@@ -75,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: build-${{ substr(inputs.candidate_id, 7, 16) }}
+          name: build-${{ steps.short.outputs.id }}
           path: ${{ runner.temp }}/out
           retention-days: 30
           if-no-files-found: error
