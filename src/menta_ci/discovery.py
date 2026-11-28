@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
+import shutil
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -115,13 +117,18 @@ def clone_repos(repos: list[dict], dest: Path, token: str | None = None, depth: 
     for r in repos:
         target = dest / r["name"]
         if target.exists():
-            import shutil
             shutil.rmtree(target)
-        cmd = ["git"]
-        if token:
-            cmd += ["-c", f"http.extraheader=AUTHORIZATION: bearer {token}"]
-        cmd += ["clone", "--quiet", "--depth", str(depth), "--branch", r["branch"], r["clone_url"], str(target)]
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        tail = ["clone", "--quiet", "--depth", str(depth), "--branch", r["branch"], r["clone_url"], str(target)]
+        # a narrowly scoped token (e.g. a GitHub App installed on selected repositories) is rejected by repos outside its scope even
+        # when they are public: retry anonymously, and if that fails too, skip this repository instead of aborting the whole run
+        attempts = ([["git", "-c", f"http.extraheader=AUTHORIZATION: bearer {token}", *tail]] if token else []) + [["git", *tail]]
+        for cmd in attempts:
+            if subprocess.run(cmd, capture_output=True, text=True).returncode == 0:
+                break
+            shutil.rmtree(target, ignore_errors=True)
+        else:
+            print(f"skipped {r['name']}: not cloneable", file=sys.stderr)
+            continue
         head = subprocess.run(["git", "-C", str(target), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         if r.get("sha") and head != r["sha"]:
             # the branch moved between listing and cloning: pin exactly what was inspected

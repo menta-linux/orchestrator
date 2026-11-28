@@ -29,7 +29,7 @@ def steps(doc):
 
 
 def test_all_expected_workflows_exist_and_parse():
-    assert set(WORKFLOWS) == {"validate.yml", "weekly.yml", "reconcile.yml", "build-worker.yml"}
+    assert set(WORKFLOWS) == {"validate.yml", "weekly.yml", "reconcile.yml", "build-worker.yml", "status.yml"}
 
 
 def test_every_third_party_action_is_pinned_to_a_full_commit_sha():
@@ -45,6 +45,13 @@ def test_least_privilege_defaults(name):
     assert doc["permissions"] == {"contents": "read"}
     text = WORKFLOWS[name].read_text()
     assert "pull_request_target" not in text and "write-all" not in text and "id-token" not in text
+
+
+def test_status_page_workflow_is_read_only_apart_from_deploying_pages():
+    doc, text = load("status.yml"), WORKFLOWS["status.yml"].read_text()
+    assert doc["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    assert "secrets." not in text and "MENTA_CI_APP" not in text and "--dispatch" not in text and "pull_request" not in text
+    assert doc["jobs"]["status"]["environment"]["name"] == "github-pages"
 
 
 def test_pull_request_validation_has_no_secrets_environment_or_dispatch():
