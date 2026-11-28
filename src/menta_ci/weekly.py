@@ -53,7 +53,7 @@ class WeeklyConfig:
     snapshot_provider: Callable[[Target], archive.ArchiveSnapshot] | None = None
     checkout: Callable[[discovery.Repo], Path] | None = None
     workflow: str = "build.yml"
-    ref: str = "refs/heads/main"
+    ref: str = ""                                          # "" = each repository's own default branch
     mirror: Callable[[Path, str], str] | None = None      # (tarball, sha256) -> URL the worker downloads exactly these bytes from
 
 

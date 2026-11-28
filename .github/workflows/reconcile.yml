@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
-            dose-builddebcheck dose-extra devscripts lintian git gpgv debian-archive-keyring
+            dose-builddebcheck dose-extra dh-exec devscripts lintian git gpgv debian-archive-keyring
       - name: Current Debian archive keyring (the runner's predates the trixie signing keys; pinned by SHA-256)
         run: |
           curl --fail --silent --show-error --location --proto '=https,http' -o "$RUNNER_TEMP/dak.deb" http://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb

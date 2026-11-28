@@ -381,3 +381,13 @@ def test_central_smoke_test_refuses_to_pass_when_it_tests_nothing(tmp_path):
     (tmp_path / "debian/control").write_text("not a control file\n")
     p2 = subprocess.run(["sh", str(script)], env={"AUTOPKGTEST_TREE": str(tmp_path), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
     assert p2.returncode == 1 and "cannot determine the source package" in p2.stdout
+
+
+def test_dispatch_without_a_ref_uses_the_repositorys_default_branch():
+    calls = []
+
+    def req(method, url, body=None, raw=False):
+        calls.append((method, url, body))
+        return (200, {"default_branch": "master"}) if method == "GET" else (204, {})
+    assert GitHubTransport("t", allow_remote=True, request=req).dispatch(REPO, WF, "", {"candidate_id": "c"}, "n") is None
+    assert calls[-1][2]["ref"] == "refs/heads/master"

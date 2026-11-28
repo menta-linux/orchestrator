@@ -172,7 +172,14 @@ class GitHubTransport:
         except urllib.error.HTTPError as e:
             return e.code, {"message": e.read().decode(errors="replace")[:300]}
 
+    def _default_ref(self, repo: str) -> str:
+        st, body = self._request("GET", f"{self.API}/repos/{repo}")
+        if st != 200 or "default_branch" not in body:
+            raise TransportError(f"cannot read the default branch of {repo}: HTTP {st}")
+        return f"refs/heads/{body['default_branch']}"
+
     def dispatch(self, repo, workflow, ref, inputs, run_name):
+        ref = ref or self._default_ref(repo)          # repositories do not all use `main` (the packaging repos from Salsa use `master`)
         st, body = self._request("POST", f"{self.API}/repos/{repo}/actions/workflows/{workflow}/dispatches", {"ref": ref, "inputs": inputs})
         if st != 204:
             raise TransportError(f"dispatch failed: HTTP {st} {body}")
