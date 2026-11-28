@@ -46,3 +46,15 @@ def test_the_mirror_keeps_the_exact_bytes_under_their_digest(tmp_path):
     url = gh_mirror("o/orch", runner)(f, sha)
     assert url == f"https://github.com/o/orch/releases/download/src-{sha[:16]}/{sha}.tar.gz"
     assert calls[1][:3] == ["gh", "release", "create"] and (tmp_path / f"{sha}.tar.gz").read_bytes() == f.read_bytes()
+
+
+def test_authorizations_are_published_as_assets_of_one_rolling_release(tmp_path):
+    from menta_ci.mirror import gh_publish_authorization
+    calls = []
+
+    def runner(cmd, **kw):
+        calls.append(cmd)
+        return type("P", (), {"returncode": 1 if cmd[2] == "view" else 0, "stderr": ""})()
+    base = gh_publish_authorization("o/orch", runner)({"authorization_id": "ab" * 32, "body": {}})
+    assert base == "https://github.com/o/orch/releases/download/authorizations"
+    assert calls[1][:4] == ["gh", "release", "create", "authorizations"] and calls[1][-1].endswith(("ab" * 32) + ".json")

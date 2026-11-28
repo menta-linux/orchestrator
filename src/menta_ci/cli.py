@@ -280,7 +280,8 @@ def _orchestrate(a) -> int:
         transport = _transport(a) if (a.dispatch or a.allow_remote) else None
         cfg = WeeklyConfig(repos_dir=local, state_dir=a.state, work_dir=a.work, public_key=a.public_key, targets=a.target, private_key=a.private_key,
                            transport=transport, org=a.org, dispatch_enabled=a.dispatch, only=a.only, include_current=a.include_current,
-                           mirror=(mirror.gh_mirror(os.environ["MENTA_CI_SOURCE_MIRROR"]) if a.dispatch and os.environ.get("MENTA_CI_SOURCE_MIRROR") else None))
+                           mirror=(mirror.gh_mirror(os.environ["MENTA_CI_SOURCE_MIRROR"]) if a.dispatch and os.environ.get("MENTA_CI_SOURCE_MIRROR") else None),
+                           publish_authorization=(mirror.gh_publish_authorization(os.environ["MENTA_CI_SOURCE_MIRROR"]) if a.dispatch and os.environ.get("MENTA_CI_SOURCE_MIRROR") else None))
         json.dump(run_weekly(cfg).to_dict(), sys.stdout, indent=1, sort_keys=True, default=str)
         print()
         return 0

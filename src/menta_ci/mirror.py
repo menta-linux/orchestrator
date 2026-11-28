@@ -27,3 +27,26 @@ def gh_mirror(repo: str, runner=subprocess.run) -> Callable[[Path, str], str]:
             raise RuntimeError(p.stderr.strip()[-200:])
         return f"https://github.com/{repo}/releases/download/{tag}/{name}"
     return mirror
+
+
+def gh_publish_authorization(repo: str, runner=subprocess.run) -> Callable[[dict], str]:
+    """Signed authorization records as assets of the rolling release `authorizations` of `repo`: <authorization_id>.json. The worker verifies the
+    signature, so the host is not trusted; it only has to be readable over https. Returns the base URL (MENTA_CI_AUTH_BASE_URL)."""
+    def publish(record: dict) -> str:
+        import json
+        import tempfile
+        env = {**os.environ, "GH_TOKEN": os.environ.get("MENTA_CI_MIRROR_TOKEN", os.environ.get("GH_TOKEN", ""))}
+        name = f"{record['authorization_id']}.json"
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / name
+            f.write_text(json.dumps(record, sort_keys=True))
+            have = runner(["gh", "release", "view", "authorizations", "-R", repo], capture_output=True, text=True, env=env)
+            if have.returncode != 0:
+                p = runner(["gh", "release", "create", "authorizations", "-R", repo, "--title", "authorizations", "--notes",
+                            "Signed build authorizations (verified by signature, not by where they are hosted).", str(f)], capture_output=True, text=True, env=env)
+            else:
+                p = runner(["gh", "release", "upload", "authorizations", "-R", repo, "--clobber", str(f)], capture_output=True, text=True, env=env)
+        if p.returncode != 0:
+            raise RuntimeError(p.stderr.strip()[-200:])
+        return f"https://github.com/{repo}/releases/download/authorizations"
+    return publish

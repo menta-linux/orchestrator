@@ -54,6 +54,7 @@ class WeeklyConfig:
     checkout: Callable[[discovery.Repo], Path] | None = None
     workflow: str = "build.yml"
     ref: str = ""                                          # "" = each repository's own default branch
+    publish_authorization: Callable[[dict], str] | None = None    # makes the signed record fetchable by the worker (MENTA_CI_AUTH_BASE_URL)
     mirror: Callable[[Path, str], str] | None = None      # (tarball, sha256) -> URL the worker downloads exactly these bytes from
 
 
@@ -235,6 +236,13 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     good_this_run[(node.source, native.base)] = "AUTHORIZED"
     if not cfg.dispatch_enabled or cfg.transport is None:
         return {"state": "AUTHORIZED", "reason": "dry run: authorized but not dispatched", "candidate_id": cid, "authorization_id": rec["authorization_id"]}
+    if cfg.publish_authorization is not None:
+        try:
+            cfg.publish_authorization(rec)
+        except Exception as e:                 # noqa: BLE001 - a worker that cannot fetch its authorization would fail anyway: do not dispatch it
+            store.transition(cid, "INFRA_ERROR", f"authorization could not be published: {type(e).__name__}: {str(e)[:150]}", expect="AUTHORIZED")
+            good_this_run[(node.source, native.base)] = "INFRA_ERROR"
+            return {"state": "INFRA_ERROR", "reason": f"authorization could not be published: {e}", "candidate_id": cid}
     try:
         dispatch(store, auth_store, cfg.transport, cid, pub, now, cfg.ref)
     except (DispatchRefused, TransportError) as e:
