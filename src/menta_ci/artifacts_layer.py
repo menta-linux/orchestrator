@@ -143,8 +143,29 @@ class ArtifactStore:
         for p in manifest["packages"]:
             if p["build_id"] != manifest["build_id"] or p["source"] != manifest["source_package"]:
                 raise ArtifactError(f"{p['package']}: package record does not belong to build {manifest['build_id'][:19]}")
-        _write_once(self.root / "builds" / f"{manifest['build_id'].split(':')[-1]}.json", manifest)
+        path = self.root / "builds" / f"{manifest['build_id'].split(':')[-1]}.json"
+        if path.exists() and not self._referenced(manifest["build_id"]):
+            # a manifest nobody accepted (an earlier attempt failed validation) was never published: it may be replaced. Accepted ones stay immutable.
+            strip = lambda m: {**m, "packages": [{k: v for k, v in p.items() if k != "uri"} for p in m["packages"]]}
+            old = json.loads(path.read_text())
+            if strip(old) == strip(manifest) and old != manifest:        # only where the files can be downloaded differs: never the content or identity
+                path.chmod(0o644)
+                path.unlink()
+        _write_once(path, manifest)
         return manifest
+
+    def _referenced(self, build_id: str) -> bool:
+        for f in (self.root / "snapshots").glob("*.json"):
+            if any(p.get("build_id") == build_id for p in json.loads(f.read_text()).get("packages", [])):
+                return True
+        return False
+
+    def discard_unaccepted(self, build_id: str) -> None:
+        """Remove the manifest of a build that was not accepted (a failed attempt must leave nothing behind)."""
+        path = self.root / "builds" / f"{build_id.split(':')[-1]}.json"
+        if path.exists() and not self._referenced(build_id):
+            path.chmod(0o644)
+            path.unlink()
 
     # ------------------------------------------------------------ automatic acceptance
     def accept(self, build_id: str, validator: Validator, actor: str = "menta-ci", retain: frozenset[str] = frozenset(), retries: int = 5) -> dict:

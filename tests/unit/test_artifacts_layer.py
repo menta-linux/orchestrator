@@ -288,3 +288,21 @@ def test_a_sid_snapshot_is_refused_for_stable_even_if_history_wrongly_claims_it_
         f.write(json.dumps({"generation": 99, "channel": "staging", "from": None, "to": sid_snap, "actor": "x", "kind": "accept", "at": "2026-12-01T00:00:00Z"}) + "\n")
     with pytest.raises(ArtifactError, match="Debian-Stable based"):
         st.promote(sid_snap, "o", "e")
+
+
+def test_an_unaccepted_manifest_may_be_replaced_and_a_failed_accept_leaves_nothing(tmp_path):
+    from menta_ci.artifacts_layer import ArtifactStore
+    store = ArtifactStore(tmp_path)
+    bid = "sha256:" + "5" * 64
+    m = {"schema_version": 1, "build_id": bid, "authorization_id": "a" * 64, "source_package": "s", "upstream_version": "1", "version": "1-1~deb13", "target": "trixie",
+         "build_environment": "trixie-native", "architecture": "amd64", "packaging_commit": "c" * 40, "source_sha256": "d" * 64,
+         "packages": [{"package": "p", "version": "1-1~deb13", "architecture": "all", "source": "s", "build_id": bid, "file": "p.deb", "size": 1, "sha256": "e" * 64, "uri": "https://x/p~deb13"}],
+         "evidence": [], "dependencies": {"build_backports": [], "runtime_backports": []}}
+    store.ingest_build(m)
+    m2 = {**m, "packages": [{**m["packages"][0], "uri": "https://x/p.deb13"}]}
+    store.ingest_build(m2)                                      # nothing accepted it: the corrected manifest replaces the stale one
+    assert json.loads((tmp_path / "builds" / ("5" * 64 + ".json")).read_text())["packages"][0]["uri"] == "https://x/p.deb13"
+    with pytest.raises(ArtifactError, match="immutable"):
+        store.ingest_build({**m2, "version": "9.9"})              # identity and content stay write-once even before acceptance
+    store.discard_unaccepted(bid)
+    assert not (tmp_path / "builds" / ("5" * 64 + ".json")).exists()

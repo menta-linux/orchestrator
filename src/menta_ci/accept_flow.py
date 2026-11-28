@@ -52,4 +52,8 @@ def accept_verified_bundle(store: ArtifactStore, bundle: Path, body: dict, autho
                            validator, actor: str = "menta-ci") -> dict:
     manifest = manifest_from_bundle(bundle, body, authorization_id, results, uri_for)
     store.ingest_build(manifest)
-    return store.accept(manifest["build_id"], validator, actor)
+    try:
+        return store.accept(manifest["build_id"], validator, actor)
+    except Exception:
+        store.discard_unaccepted(manifest["build_id"])          # a refused build leaves no manifest behind
+        raise
