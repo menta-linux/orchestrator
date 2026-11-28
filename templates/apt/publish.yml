@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 60
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy2.outputs.page_url || steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -59,6 +59,12 @@ jobs:
           path: ${{ steps.render.outputs.site }}
       - if: steps.render.outputs.published == 'true'
         id: deploy
+        continue-on-error: true            # the artifact API is eventually consistent: one retry after a pause
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+      - if: steps.render.outputs.published == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 90
+      - if: steps.render.outputs.published == 'true' && steps.deploy.outcome == 'failure'
+        id: deploy2
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
       - name: Post-deployment check (signed metadata served and verifiable with the published key)
         if: steps.render.outputs.published == 'true'
