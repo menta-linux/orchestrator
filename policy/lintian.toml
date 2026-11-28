@@ -1,5 +1,5 @@
 # Generic lintian policy for PKG-009 (no package names). Tags listed here FAIL a candidate outright; every
-# other error-level tag is REVIEW when new relative to the baseline run (same lintian version), INFO otherwise.
+# other error-level tag is REVIEW only when new relative to a baseline run built with the same lintian version; with no baseline it is recorded as INFO.
 schema_version = 1
 fail_tags = [
   "no-copyright-file",

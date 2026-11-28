@@ -118,12 +118,12 @@ def test_lintian_hard_policy_tag_fails_and_other_errors_need_baseline(tmp_path):
     assert any(r.status == "FAIL" and "no-copyright-file" in r.actual for r in rs)
 
 
-def test_lintian_error_is_review_without_baseline_and_info_with_equal_baseline(tmp_path):
+def test_lintian_error_is_info_without_baseline_and_not_a_regression_with_an_equal_baseline(tmp_path):
     out, dsc, sha = build(tmp_path)
     changes = next(out.glob("*.changes"))
     no_base = br.pkg009_lintian(changes, "trixie")
-    errs = [r for r in no_base if r.status == "REVIEW"]
-    assert (not errs) or "no same-tool baseline" in errs[0].summary
+    assert not [r for r in no_base if r.status in ("REVIEW", "FAIL") and "hard-policy" not in r.summary]          # no baseline: recorded, never a hold
+    assert all(r.status in ("PASS", "INFO") for r in no_base) or any("hard-policy" in r.summary for r in no_base)
     with_base = br.pkg009_lintian(changes, "trixie", baseline_changes=changes)
     assert all(r.status in ("PASS", "INFO") for r in with_base)           # unchanged errors are not regressions
 

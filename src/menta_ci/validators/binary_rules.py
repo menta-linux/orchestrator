@@ -53,12 +53,15 @@ def pkg009_lintian(changes: Path, target: str, baseline_changes: Path | None = N
         out.append(Result("PKG-009", "FAIL", target, f"lintian: {len(hard)} hard-policy tag(s)", {**ev, "tags": [f"{p}: {t}" for p, t in hard]},
                           expected="no tag from policy/lintian.toml fail_tags", actual="; ".join(f"{p}: {t}" for p, t in hard),
                           tool=TOOL9, reproduction=repro))
-    if new_errors or unknown_errors:
-        out.append(Result("PKG-009", "REVIEW", target,
-                          f"lintian: {len(new_errors or unknown_errors)} error-level tag(s) " + ("new relative to baseline" if same_tool else
-                          "with no same-tool baseline to compare against"), {**ev, "tags": new_errors or unknown_errors},
-                          expected="no new lintian errors versus the accepted baseline built with the same lintian version",
-                          actual="; ".join(new_errors or unknown_errors)[:400], tool=TOOL9, reproduction=repro))
+    if new_errors:
+        out.append(Result("PKG-009", "REVIEW", target, f"lintian: {len(new_errors)} error-level tag(s) new relative to baseline",
+                          {**ev, "tags": new_errors}, expected="no new lintian errors versus the accepted baseline built with the same lintian version",
+                          actual="; ".join(new_errors)[:400], tool=TOOL9, reproduction=repro))
+    if unknown_errors:
+        # nothing to compare with (an update flow has no baseline built by the same lintian): record the tags, do not hold the update. The hard-policy tags
+        # above still FAIL, and a baseline, when there is one, turns a NEW error into a REVIEW.
+        out.append(Result("PKG-009", "INFO", target, f"lintian: {len(unknown_errors)} error-level tag(s) recorded (no same-tool baseline to compare against)",
+                          {**ev, "tags": unknown_errors}, tool=TOOL9, reproduction=repro))
     if not out:
         out.append(Result("PKG-009", "INFO" if (old_errors or counts["W"]) else "PASS", target,
                           f"lintian: no hard-policy or new error tags ({counts['E']} E, {counts['W']} W, {counts['I']} I)",
