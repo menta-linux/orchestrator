@@ -74,6 +74,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.MENTA_CI_SIGNING_KEY }}
           PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
         run: |
+          set -o pipefail
           umask 077
           printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
           printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"

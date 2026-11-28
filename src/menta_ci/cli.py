@@ -212,8 +212,6 @@ def main(argv: list[str] | None = None) -> int:
     return exit_code(v)
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 def _transport(a):
@@ -270,3 +268,7 @@ def _orchestrate(a) -> int:
             else reconcile_all(store, auths, tr, pub, a.work / "fetched", gate, now))
     print(json.dumps({c: {"state": o.state, "reason": o.reason} for c, o in outs.items()}, indent=1, sort_keys=True))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

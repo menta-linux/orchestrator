@@ -49,6 +49,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
         run: |
+          set -o pipefail
           printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
           PYTHONPATH=src python3 -m menta_ci.cli reconcile --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --allow-remote | tee report.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

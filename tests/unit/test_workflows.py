@@ -146,8 +146,8 @@ def test_non_standard_workflows_are_detected(mutation, expect):
     assert any(expect in p for p in problems), problems
 
 
-def test_the_legacy_publishing_workflows_in_the_current_checkouts_do_not_conform():
-    legacy = Path("/home/ksoke/projects/packages/pkg-mate-desktop/.github/workflows/build.yml")
+def test_the_legacy_publishing_workflow_of_the_old_checkout_do_not_conform():
+    legacy = Path("/home/ksoke/projects/packages-old/pkg-mate-desktop-old/.github/workflows/build.yml")
     if not legacy.exists():
         pytest.skip("legacy checkout not present")
     problems = wc.conformance_problems(legacy.read_text())
