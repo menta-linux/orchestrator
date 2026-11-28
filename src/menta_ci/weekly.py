@@ -58,6 +58,14 @@ class WeeklyConfig:
     mirror: Callable[[Path, str], str] | None = None      # (tarball, sha256) -> URL the worker downloads exactly these bytes from
 
 
+
+def authorized_version(version: str, native, used) -> str:
+    """The version string follows the environment the build actually used: a fallback to backports changes the suffix (`~deb13` -> `~deb13+bpo`)."""
+    if used.name != native.name and native.version_suffix and version.endswith(native.version_suffix):
+        return version[: -len(native.version_suffix)] + used.version_suffix
+    return version
+
+
 @dataclass
 class Report:
     started: str
@@ -224,7 +232,7 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
             return {"state": "INFRA_ERROR", "reason": f"source mirror failed: {e}", "candidate_id": cid}
     try:
         rec = au.issue(priv, repository=f"{cfg.org}/{repo_dir.name}", workflow=cfg.workflow, candidate={**cand, "environment_digest": snap.digest()}, candidate_id=cid,
-                       build_environment=used, version=run.version, source={"url": url if url.startswith("https://") else "https://invalid.example/" + tarball.name,
+                       build_environment=used, version=authorized_version(run.version, native, targets[used]), source={"url": url if url.startswith("https://") else "https://invalid.example/" + tarball.name,
                        "sha256": sha, "filename": tarball.name},
                        dependency_snapshot={"archive_digest": snap.digest(), "pool": [{"package": d.name.split("_")[0], "version": d.name.split("_")[1],
                                                                                       "sha256": sha256_file(d)} for d in pool_debs],
