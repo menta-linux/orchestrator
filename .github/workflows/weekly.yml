@@ -30,13 +30,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     permissions:
+      actions: write             # only to start the reconcile workflow once the workers have had time to finish
       contents: write            # only to mirror the authorized upstream sources as release assets of THIS repository (MENTA_CI_MIRROR_TOKEN)
       issues: write
     environment: orchestrator          # protected environment: App credentials and the signing key exist only here
     env:
       ONLY: ${{ inputs.only }}
       INCLUDE_CURRENT: ${{ inputs.include_current }}
-      DISPATCH: ${{ inputs.dispatch }}
+      DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}      # the Monday schedule dispatches for real, but only while MENTA_CI_PRODUCTION is true
       PRODUCTION: ${{ vars.MENTA_CI_PRODUCTION }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -107,6 +108,13 @@ jobs:
             if [ -n "$num" ]; then printf '%s' "$body" | gh issue edit "$num" --body-file -
             else printf '%s' "$body" | gh issue create --title "Menta CI: attention needed" --label menta-ci-attention --body-file -; fi
           elif [ -n "$num" ]; then gh issue close "$num" --comment "Everything is clear." >/dev/null; fi
+      - name: Wait for the workers, then start reconcile (collect, verify, deliver); the schedule is only a backstop
+        if: ${{ success() && env.DISPATCH == 'true' && vars.MENTA_CI_PRODUCTION == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 1500
+          gh workflow run reconcile.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

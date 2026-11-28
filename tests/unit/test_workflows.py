@@ -246,3 +246,12 @@ def test_state_is_restored_from_the_newest_run_of_either_workflow():
     assert "weekly.yml reconcile.yml" in text and "sort -r" in text and "--name orchestrator-state" in text
     for wf in ("weekly.yml", "reconcile.yml"):
         assert any(s.get("run") == "scripts/restore-state.sh" for s in steps(load(wf)))
+
+
+def test_the_scheduled_weekly_run_dispatches_but_only_when_production_is_on():
+    text = WORKFLOWS["weekly.yml"].read_text()
+    assert "DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}" in text
+    script = next(s["run"] for s in steps(load("weekly.yml")) if s.get("name") == "Weekly run")
+    assert '"$DISPATCH" = "true" ] && [ "$PRODUCTION" = "true"' in script           # the production variable still gates every remote write
+    wait = next(s for s in steps(load("weekly.yml")) if str(s.get("name", "")).startswith("Wait for the workers"))
+    assert "reconcile.yml" in wait["run"] and "MENTA_CI_PRODUCTION" in wait["if"]
