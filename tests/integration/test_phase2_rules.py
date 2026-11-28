@@ -296,3 +296,14 @@ def test_migration_never_touches_host_settings(tmp_path):
     before = subprocess.run(["dconf", "dump", "/"], capture_output=True, text=True).stdout
     dconf_migration.run_fixture(write_fx(tmp_path, GOOD, {"/org/zz/app/size": "7"}), None, "trixie")
     assert subprocess.run(["dconf", "dump", "/"], capture_output=True, text=True).stdout == before
+
+
+def test_unversioned_soname_module_in_libdir_is_not_a_public_library(tmp_path):
+    """An in-process panel applet / loadable module (SONAME libplug.so, no ABI version) is not a linkable library: PKG-002 must not demand a runtime package."""
+    import subprocess
+    s = synth.make_lib_stage(tmp_path / "s", dev_link=False, header=False, pc=False)
+    (tmp_path / "p.c").write_text("int plug(void){return 1;}\n")
+    subprocess.run(["gcc", "-shared", "-fPIC", "-Wl,-soname,libplug.so", "-o", str(s / synth.MULTIARCH / "libplug.so"), str(tmp_path / "p.c")], check=True)
+    d = synth.make_debian(tmp_path / "d", {"libzzq1": {"arch": "any"}}, {"libzzq1": ["usr/lib/"]})
+    rs = [r for r in validate(d, s, "trixie", tmp_path / "w") if r.rule_id == "PKG-002" and "libplug.so" in r.summary]
+    assert rs and all(r.status == "INFO" for r in rs), [(r.status, r.summary) for r in rs]

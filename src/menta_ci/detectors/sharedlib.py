@@ -28,7 +28,8 @@ def libs(root: Path) -> list[SharedLib]:
         parent = str(Path(rel).parent)
         links = sorted(p.relative_to(root).as_posix() for p in Path(root / parent).iterdir()
                        if p.is_symlink() and p.resolve() == (root / rel).resolve()) if (root / parent).is_dir() else []
-        out.append(SharedLib(rel, so, bool(_LIBDIR.match(parent)), (rel, *links)))
+        # a SONAME without a version (libfoo.so) names a loadable module (a plugin or in-process applet), not a linkable library with an ABI
+        out.append(SharedLib(rel, so, bool(_LIBDIR.match(parent)) and bool(re.search(r"\.so\.\d", so)), (rel, *links)))
     return out
 
 
