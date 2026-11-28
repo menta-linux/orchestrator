@@ -138,8 +138,7 @@ def clone_repos(repos: list[dict], dest: Path, token: str | None = None, depth: 
     return out
 
 
-def list_org_repos(org: str, prefix: str = "pkg-", token: str | None = None) -> list[dict]:
-    """[{name, clone_url, branch, sha}] for non-archived pkg-* repositories (paginated, read-only)."""
+def _list_org_repos(org: str, prefix: str, token: str | None) -> list[dict]:
     def get(url: str):
         req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})})
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -159,3 +158,23 @@ def list_org_repos(org: str, prefix: str = "pkg-", token: str | None = None) -> 
                     raise
                 out.append({"name": r["name"], "clone_url": r["clone_url"], "branch": r["default_branch"], "sha": sha})
         page += 1
+
+
+def list_org_repos(org: str, prefix: str = "pkg-", token: str | None = None) -> list[dict]:
+    """[{name, clone_url, branch, sha}] for non-archived pkg-* repositories (paginated, read-only).
+
+    A GitHub App installation token only lists the repositories the App is installed on, so a repository missing from the
+    installation silently vanished from every run. The public listing is merged in: such a repository is still inspected, and
+    the gap is reported loudly on stderr (dispatching to it will fail until the App is given access)."""
+    out = _list_org_repos(org, prefix, token)
+    if token:
+        have = {r["name"] for r in out}
+        try:
+            extra = [r for r in _list_org_repos(org, prefix, None) if r["name"] not in have]
+        except Exception as e:                  # anonymous rate limit etc.: the authenticated listing stands
+            print(f"warning: could not cross-check the public repository list: {e}", file=sys.stderr)
+            extra = []
+        for r in extra:
+            print(f"WARNING: {r['name']} is visible publicly but NOT to the GitHub App token: install the App on it", file=sys.stderr)
+        out += extra
+    return out
