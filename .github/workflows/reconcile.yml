@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
+      actions: write             # only to refresh the status page after the channels moved
       contents: read
       issues: write
     environment: orchestrator
@@ -90,6 +91,11 @@ jobs:
           git commit -q -m "accept verified builds"
           url="https://x-access-token:${DELIVER_TOKEN}@github.com/menta-linux/artifacts.git"
           for i in 1 2 3 4 5; do git push "$url" HEAD:main && exit 0; git pull --rebase -q "$url" main; done; exit 1
+      - name: Refresh the status page (it also has its own schedule as a backstop)
+        if: ${{ success() && vars.MENTA_CI_DELIVER == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run status.yml || true
       - name: Surface what needs a human (one issue, updated in place, closed when everything is clear)
         if: always()
         env:
