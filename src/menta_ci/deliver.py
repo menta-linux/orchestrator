@@ -15,6 +15,12 @@ from .artifacts_layer import ArtifactError, ArtifactStore
 from .store import Store
 
 
+def github_asset_name(name: str) -> str:
+    """GitHub rewrites characters it dislikes in uploaded asset names (a `~` becomes `.`): the recorded URL must use the name it will actually serve."""
+    import re
+    return re.sub(r"[^A-Za-z0-9_.+-]", ".", name)
+
+
 def release_tag(candidate_id: str) -> str:
     return "build-" + candidate_id.split(":")[1][:16]
 
@@ -62,7 +68,7 @@ def deliver(store: Store, auths: au.AuthorizationStore, artifacts: ArtifactStore
             if not debs:
                 raise ArtifactError("the bundle contains no packages")
             publish_assets(tag, debs)
-            uri = (lambda p: asset_uri(tag, p)) if asset_uri else (lambda p: f"https://github.com/{repo}/releases/download/{tag}/{p.name}")
+            uri = (lambda p: asset_uri(tag, p)) if asset_uri else (lambda p: f"https://github.com/{repo}/releases/download/{tag}/{github_asset_name(p.name)}")
             accept_verified_bundle(artifacts, bundle, body, rec["authorization_id"], results_for(cid), uri, validator, actor)
             store.transition(cid, "PUBLISHED", f"accepted into its channel ({tag})", expect="VERIFIED")
             out[cid] = "PUBLISHED"

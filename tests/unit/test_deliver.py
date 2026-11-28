@@ -76,3 +76,8 @@ def test_a_bundle_whose_recorded_path_is_gone_is_fetched_again_and_must_match_th
     st2 = _Store([rec])
     out = dl.deliver(st2, Auths(), ArtifactStore(tmp_path / "art"), "o/a", lambda t, f: published.append(f), None, None, lambda c: [], fetch_bundle=lambda r, b: fresh)
     assert out[cid] == "PUBLISHED" and [p.name for p in published[0]] == ["a_1_all.deb"]
+
+
+def test_the_recorded_asset_url_uses_the_name_github_will_serve():
+    assert dl.github_asset_name("caja_1.29.2-1menta1~deb13_amd64.deb") == "caja_1.29.2-1menta1.deb13_amd64.deb"
+    assert dl.github_asset_name("libx_1+b2_all.deb") == "libx_1+b2_all.deb"
