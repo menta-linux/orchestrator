@@ -3,7 +3,7 @@ name: weekly
 run-name: weekly ${{ github.event_name }}
 on:
   schedule:
-    - cron: '17 9 * * 1'            # Monday 09:17 UTC; a delayed or missed run is recovered by the next one (state lives outside the run)
+    - cron: '17 9 * * *'            # daily: the run is idempotent (a quiet day does nothing), GitHub schedules are best effort, and updates are found within a day
   workflow_dispatch:
     inputs:
       only:

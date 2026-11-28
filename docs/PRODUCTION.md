@@ -1,7 +1,7 @@
 # Running in production (what actually happens, and what to do when it doesn't)
 
 ## The cycle (all on GitHub, no human)
-1. **weekly** (`weekly.yml`, Mondays 09:17 UTC or by hand): finds new upstream versions per package (`debian/menta-ci.toml`: `release_policy = "releases" | "snapshot"`, the
+1. **weekly** (`weekly.yml`, every day 09:17 UTC — idempotent, a quiet day does nothing — or by hand): finds new upstream versions per package (`debian/menta-ci.toml`: `release_policy = "releases" | "snapshot"`, the
    uscan watch is generated), runs the preflight builds and gates, signs an authorization, publishes it as an asset of the `authorizations` release and the exact source
    tarball as `src-<sha16>`, dispatches each package's `build.yml`. After 25 minutes it starts **reconcile**.
 2. **worker** (`pkg-*/.github/workflows/build.yml` -> `build-worker.yml` at the pinned orchestrator commit): fetches and verifies its authorization, builds in a chroot, uploads
