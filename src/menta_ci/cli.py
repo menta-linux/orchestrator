@@ -190,14 +190,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "attention":
         from . import attention
         from .store import Store
-        problems = []
+        problems, current = [], None
         if a.report and a.report.exists():
             try:
+                current = {e["candidate_id"] for e in json.loads(a.report.read_text()).get("entries", []) if e.get("candidate_id")}
                 problems = [(e["repo"], e["reason"]) for e in json.loads(a.report.read_text()).get("entries", [])
                             if e.get("repo") and not e.get("candidate_id") and e.get("state") in ("REVIEW", "FAIL", "INFRA_ERROR") and e.get("reason")]
             except (ValueError, KeyError):
                 pass
-        print(attention.render(attention.collect(Store(a.state / "state")), problems), end="")
+        print(attention.render(attention.collect(Store(a.state / "state"), current), problems), end="")
         return 0
     if a.cmd == "status-page":
         from . import archive, status_page

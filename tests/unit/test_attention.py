@@ -32,3 +32,13 @@ def test_the_actual_findings_are_shown_not_just_the_state():
     r["evidence"] = {"preflight": [{"rule": "PKG-003", "status": "REVIEW", "summary": "pkg-config could not evaluate the module"}, {"rule": "BLD-001", "status": "PASS", "summary": "ok"}]}
     text = attention.render([r])
     assert "PKG-003: pkg-config could not evaluate the module" in text and "BLD-001" not in text
+
+
+def test_a_stuck_record_the_latest_run_no_longer_refers_to_is_not_reported():
+    old = rec("pkg-moved-on", "trixie", "BLOCKED_DEPENDENCY", "2026-01-01")
+    old["candidate_id"] = "sha256:" + "1" * 64
+    live = rec("pkg-live", "trixie", "REVIEW", "2026-01-01")
+    live["candidate_id"] = "sha256:" + "2" * 64
+    got = attention.collect(S([old, live]), {"sha256:" + "2" * 64})
+    assert [r["repo"] for r in got] == ["pkg-live"]
+    assert len(attention.collect(S([old, live]))) == 2                  # without a run report nothing is hidden

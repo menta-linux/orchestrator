@@ -12,15 +12,16 @@ HINT = {
 }
 
 
-def collect(store: Store) -> list[dict]:
-    """Latest candidate per (repository, target) that is stuck in a state a human has to look at."""
+def collect(store: Store, current: set[str] | None = None) -> list[dict]:
+    """Latest candidate per (repository, target) that is stuck in a state a human has to look at. With `current` (the candidate ids the latest weekly
+    run still considers), a stuck record nothing refers to any more (the package moved on, e.g. its release policy changed) is not reported."""
     latest: dict[tuple, dict] = {}
     for rec in store.all():
         cand = rec.get("candidate", {})
         key = (rec.get("repo", ""), cand.get("target", ""))
         if key not in latest or rec["history"][-1]["at"] >= latest[key]["history"][-1]["at"]:
             latest[key] = rec
-    return [r for r in latest.values() if r["state"] in NEEDS_HUMAN]
+    return [r for r in latest.values() if r["state"] in NEEDS_HUMAN and (current is None or r["candidate_id"] in current)]
 
 
 def render(items: list[dict], upstream_problems: list[tuple[str, str]] = ()) -> str:
