@@ -53,6 +53,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
             sbuild mmdebstrap uidmap debhelper devscripts git gpgv debian-archive-keyring zstd
+      - name: Current Debian archive keyring (the runner's predates the trixie signing keys; pinned by SHA-256)
+        run: |
+          curl --fail --silent --show-error --location --proto '=https,http' -o "$RUNNER_TEMP/dak.deb" http://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+          echo "9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac  $RUNNER_TEMP/dak.deb" | sha256sum --check --strict
+          sudo dpkg -i "$RUNNER_TEMP/dak.deb"
       - name: Build chroot for the authorized environment
         run: |
           suite=$(python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['body']['build_environment']; print('unstable' if e=='sid' else 'trixie')" "$RUNNER_TEMP/authorization.json")
