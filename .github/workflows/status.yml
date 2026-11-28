@@ -1,0 +1,50 @@
+name: status
+# Publishes the package-status table (Menta channels vs Debian vs upstream) to GitHub Pages. Read-only: it changes nothing but the page.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: status-pages
+  cancel-in-progress: true
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: menta-linux/artifacts
+          path: artifacts
+          persist-credentials: false
+      - name: Install tooling (distribution packages only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt devscripts gpgv debian-archive-keyring git
+      - name: Render
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          PYTHONPATH=src python3 - <<'PY'
+          import os, pathlib
+          from menta_ci import discovery
+          dest = pathlib.Path(os.environ["RUNNER_TEMP"]) / "repos"
+          discovery.clone_repos(discovery.list_org_repos("menta-linux", token=os.environ["GH_TOKEN"]), dest, os.environ["GH_TOKEN"], depth=1)
+          PY
+          PYTHONPATH=src python3 -m menta_ci.cli status-page --artifacts "$GITHUB_WORKSPACE/artifacts" --repos "$RUNNER_TEMP/repos" --out "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

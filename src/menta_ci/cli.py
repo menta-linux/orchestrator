@@ -85,6 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     ac.add_argument("--build", required=True)
     ac.add_argument("--cache", type=Path, required=True)
     ac.add_argument("--actor", default="menta-ci")
+    sp = sub.add_parser("status-page", help="render the static package-status table (Menta channels vs Debian vs upstream)")
+    sp.add_argument("--artifacts", type=Path, required=True)
+    sp.add_argument("--repos", type=Path, required=True, help="directory of pkg-* checkouts (read for their debian/watch)")
+    sp.add_argument("--out", type=Path, required=True)
     pb = sub.add_parser("publish", help="render, sign, verify and atomically deploy the APT site from channels.json")
     pb.add_argument("--artifacts", type=Path, required=True)
     pb.add_argument("--out", type=Path, required=True)
@@ -176,6 +180,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"INVALID {e}", file=sys.stderr)
             return 1
         print(json.dumps({"valid": True, "candidate_id": body["candidate_id"], "repository": body["repository"], "expires_at": body["expires_at"]}))
+        return 0
+    if a.cmd == "status-page":
+        from . import archive, status_page
+        from .plan import resolve_upstream
+        from .targets import load_targets
+        T = load_targets()
+        deb = lambda tgt, suite: (lambda srcs: status_page.debian_versions(archive.capture(T[tgt], suites=(suite,)), suite, srcs))
+        def up(d):
+            u = resolve_upstream(d)
+            return u.latest if u.state in ("newer", "up-to-date", "older") and u.latest else None
+        print(json.dumps(status_page.build_site(a.artifacts, a.repos, a.out, deb("trixie-native", "trixie"), deb("sid", "unstable"), up)))
         return 0
     if a.cmd == "render-package-workflow":
         import re

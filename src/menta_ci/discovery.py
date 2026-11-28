@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -142,7 +143,12 @@ def list_org_repos(org: str, prefix: str = "pkg-", token: str | None = None) -> 
         if not batch:
             return out
         for r in batch:
-            if r["name"].startswith(prefix) and not r["archived"]:
-                sha = get(f"https://api.github.com/repos/{org}/{r['name']}/commits/{r['default_branch']}")["sha"]
+            if r["name"].startswith(prefix) and not r["archived"] and not r["name"].endswith("-old"):   # '-old' = retired backups of recreated repos
+                try:
+                    sha = get(f"https://api.github.com/repos/{org}/{r['name']}/commits/{r['default_branch']}")["sha"]
+                except urllib.error.HTTPError as e:
+                    if e.code == 409:           # empty repository: nothing to build, not an error
+                        continue
+                    raise
                 out.append({"name": r["name"], "clone_url": r["clone_url"], "branch": r["default_branch"], "sha": sha})
         page += 1
