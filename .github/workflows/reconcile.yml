@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: orchestrator-reconcile
+  group: orchestrator-state          # weekly and reconcile share and rewrite the same state: they run one at a time
   cancel-in-progress: false
 jobs:
   reconcile:
@@ -46,12 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          mkdir -p state
-          for wf in reconcile.yml weekly.yml; do
-            run_id=$(gh run list --workflow $wf --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-            if [ -n "$run_id" ]; then gh run download "$run_id" --name orchestrator-state --dir state && break || true; fi
-          done
+        run: scripts/restore-state.sh
       - name: Narrow GitHub App token to deliver into artifacts (the App needs contents write there; off until MENTA_CI_DELIVER=true)
         id: deliver
         if: ${{ vars.MENTA_CI_DELIVER == 'true' }}

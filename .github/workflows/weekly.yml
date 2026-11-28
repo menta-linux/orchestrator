@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: orchestrator-weekly
+  group: orchestrator-state          # weekly and reconcile share and rewrite the same state: they run one at a time
   cancel-in-progress: false
 jobs:
   weekly:
@@ -66,10 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          mkdir -p state
-          run_id=$(gh run list --workflow weekly.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -n "$run_id" ]; then gh run download "$run_id" --name orchestrator-state --dir state || true; fi
+        run: scripts/restore-state.sh
       - name: Build chroots
         run: |
           mkdir -p ~/.cache/sbuild

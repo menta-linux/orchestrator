@@ -65,7 +65,8 @@ def test_weekly_schedule_manual_rerun_and_serialization():
     assert on(doc)["schedule"] == [{"cron": "17 9 * * 1"}]
     inputs = on(doc)["workflow_dispatch"]["inputs"]
     assert set(inputs) == {"only", "include_current", "dispatch"} and inputs["dispatch"]["default"] is False
-    assert doc["concurrency"] == {"group": "orchestrator-weekly", "cancel-in-progress": False}
+    # weekly and reconcile read and rewrite the same state: one queue, never in parallel, never cancelling a run in progress
+    assert doc["concurrency"] == {"group": "orchestrator-state", "cancel-in-progress": False} == load("reconcile.yml")["concurrency"]
 
 
 def test_weekly_is_a_dry_run_unless_the_production_variable_and_the_input_both_say_otherwise():
@@ -238,3 +239,10 @@ def test_the_workflow_file_name_is_derived_from_the_full_workflow_ref():
                       ("menta-linux/pkg-x/.github/workflows/build.yml@refs/heads/feature/a-b", "build.yml")):
         out = subprocess.run(["bash", "-c", f"echo {expr}"], capture_output=True, text=True, env={"GITHUB_WORKFLOW_REF": ref, "PATH": "/usr/bin:/bin"}).stdout.strip()
         assert out == want, (ref, out)
+
+
+def test_state_is_restored_from_the_newest_run_of_either_workflow():
+    text = (ROOT / "scripts/restore-state.sh").read_text()
+    assert "weekly.yml reconcile.yml" in text and "sort -r" in text and "--name orchestrator-state" in text
+    for wf in ("weekly.yml", "reconcile.yml"):
+        assert any(s.get("run") == "scripts/restore-state.sh" for s in steps(load(wf)))
