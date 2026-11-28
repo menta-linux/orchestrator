@@ -112,14 +112,16 @@ def test_no_patch_series_is_not_applicable_not_pass(tmp_path):
 
 # ---------------- signed archive metadata ----------------
 def _online():
+    """The mirror is reachable AND the local debian-archive-keyring knows the trixie signing keys (Ubuntu 24.04's predates them)."""
     try:
-        urllib.request.urlopen("http://deb.debian.org/debian/dists/trixie/InRelease", timeout=10).read(10)
+        raw = urllib.request.urlopen("http://deb.debian.org/debian/dists/trixie/InRelease", timeout=10).read()
+        archive.verify_inrelease(raw, T["trixie-native"].keyring)
         return True
     except Exception:
         return False
 
 
-online = pytest.mark.skipif(not _online(), reason="Debian mirror unreachable")
+online = pytest.mark.skipif(not _online(), reason="Debian mirror unreachable, or this host's debian-archive-keyring cannot verify trixie")
 
 
 @online

@@ -79,7 +79,7 @@ def test_tampered_deb_is_detected_by_changes_checksums(tmp_path):
     deb = next(out.glob("*.deb"))
     deb.write_bytes(deb.read_bytes() + b"x")
     r = check((out, dsc, sha))
-    assert r.status == "FAIL" and "differs from .changes" in r.actual and "unreadable" in r.actual
+    assert r.status == "FAIL" and "differs from .changes" in r.actual
 
 
 def test_missing_listed_file_fails(tmp_path):

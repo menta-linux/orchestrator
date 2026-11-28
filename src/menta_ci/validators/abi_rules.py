@@ -43,7 +43,8 @@ def abi001(base_root: Path, root: Path, target: str, repro: str) -> list[Result]
         if p.returncode & 3:
             out.append(Result("ABI-001", "INFRA_ERROR", target, f"{so}: abidiff failed", {**ev, "stderr": p.stderr[-500:]},
                               expected="abidiff exits 0/4/8/12", actual=f"rc={p.returncode}", tool=TOOL, reproduction=" ".join(cmd)))
-        elif p.returncode & 8:
+        elif p.returncode & 8 or (p.returncode & 4 and re.search(r"return type changed|parameter \d+ of type .* changed|type size changed", p.stdout)):
+            # libabigail < 2.5 reports a changed return/parameter type as a plain change (rc 4), not as incompatible (rc 8)
             out.append(Result("ABI-001", "FAIL", target, f"{so}: ABI-incompatible change with unchanged SONAME", ev,
                               expected="no incompatible change under the same SONAME", actual="abidiff reports an incompatible change",
                               tool=TOOL, reproduction=" ".join(cmd)))

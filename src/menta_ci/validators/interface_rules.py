@@ -77,7 +77,19 @@ def _pcdirs(staging: Path) -> list[Path]:
     return protocol._pc_dirs(staging)
 
 
+_ROOT_ONLY_DEPTH: list[str] = []
+
+
+def _root_only_depth() -> str:
+    """pkgconf 1.x counts the traversal depth one higher than 2.x: 'the module itself, none of its Requires' is 2 there, 1 here."""
+    if not _ROOT_ONLY_DEPTH:
+        v = subprocess.run(["pkg-config", "--version"], capture_output=True, text=True).stdout.strip()
+        _ROOT_ONLY_DEPTH.append("2" if v.startswith("1.") else "1")
+    return _ROOT_ONLY_DEPTH[0]
+
+
 def _pk(env: dict, *args: str) -> subprocess.CompletedProcess:
+    args = tuple(f"--maximum-traverse-depth={_root_only_depth()}" if a == "--maximum-traverse-depth=1" else a for a in args)
     return subprocess.run(["pkg-config", *args], env=env, capture_output=True, text=True)
 
 
