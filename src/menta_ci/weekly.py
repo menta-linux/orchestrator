@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import archive, authorization as au, discovery, menta_toml
+from .debian import compare_versions
 from .candidate import candidate_id, content_digest, policy_digest, sha256_file
 from .dispatch import DispatchRefused, dispatch
 from .final_gate import default_final_gate
@@ -101,6 +102,8 @@ def _versions_to_build(cfg: WeeklyConfig, store: Store, node, up: Upstream, targ
     held = {r["candidate"]["upstream_version"] for r in store.all() if r["candidate"]["source_package"] == node.source
             and r["candidate"]["target"] == target and r["state"] in ("FAIL", "REVIEW", "INFRA_ERROR", "BLOCKED_DEPENDENCY")}
     for v in sorted(held):
+        if up.latest and compare_versions(up.latest, "gt", v):
+            continue                       # superseded: upstream (or a changed release policy) has moved past this held version; retrying it is pointless
         if v not in [x[0] for x in out]:
             out.append((v, "re-validate a held version (packaging may have changed)"))
     if cfg.include_current and current not in [x[0] for x in out]:

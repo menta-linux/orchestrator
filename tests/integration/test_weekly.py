@@ -349,3 +349,13 @@ def test_a_worker_that_refused_is_retried_like_an_infrastructure_error(w):
     w.store().transition(cid, "FAIL", "worker build failed: REFUSED", expect="DISPATCHED")
     rep = w.run()
     assert [e["state"] for e in rep.entries if e.get("repo") == "pkg-alpha"] == ["DISPATCHED"] or w.store().get(cid)["state"] in ("VERIFIED", "DISPATCHED")
+
+
+def test_a_held_version_that_upstream_has_moved_past_is_not_retried(w):
+    w.add_repo("pkg-alpha", latest="2.0")
+    w.preflight_state["pkg-alpha"] = "FAIL"
+    assert [e["state"] for e in w.run().entries if e.get("repo") == "pkg-alpha"] == ["FAIL"]          # 2.0 fails and is held
+    w.upstream["pkg-alpha"] = Upstream("newer", "1.0", "3.0", "https://example.org/x.tar.xz")          # upstream moves on
+    w.preflight_state["pkg-alpha"] = "BUILT"
+    rep = w.run()
+    assert [e["upstream"] for e in rep.entries if e.get("repo") == "pkg-alpha"] == ["3.0"]            # only 3.0 is worked on; held 2.0 is dropped
