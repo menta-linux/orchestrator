@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-pytest python3-debian python3-jsonschema python3-cryptography python3-yaml \
-            python3-apt python3-gi gir1.2-glib-2.0 dose-builddebcheck dose-extra debhelper devscripts lintian quilt git dbus dconf-cli glib2.0-bin \
+            python3-apt python3-gi gir1.2-glib-2.0 dose-builddebcheck dose-distcheck dose-extra dpkg-dev fakeroot gnupg debhelper devscripts lintian quilt git dbus dconf-cli glib2.0-bin \
             pkgconf gcc binutils libabigail-dev abigail-tools gpgv debian-archive-keyring
       - name: Tests (offline-safe suite; opt-in real-build suites are skipped, not passed)
         run: PYTHONPATH=src python3 -m pytest -q -rs
