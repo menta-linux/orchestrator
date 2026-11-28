@@ -18,7 +18,6 @@ import jsonschema
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from referencing import Registry, Resource
 
 from .candidate import canonical
 from .results import Result, load_schema
@@ -64,12 +63,15 @@ def write_keypair(priv: Ed25519PrivateKey, directory: Path) -> tuple[Path, Path]
     return pp, pu
 
 
-def _registry() -> Registry:
-    return Registry().with_resource("candidate.schema.json", Resource.from_contents(load_schema("candidate.schema.json")))
+def _auth_schema() -> dict:
+    """The authorization schema with its $ref to the candidate schema inlined: no dependency on a recent jsonschema (Ubuntu 24.04 ships 4.10)."""
+    sch = load_schema("authorization.schema.json")
+    sch["properties"]["candidate"] = load_schema("candidate.schema.json")
+    return sch
 
 
 def validate_body(body: dict) -> None:
-    jsonschema.Draft202012Validator(load_schema("authorization.schema.json"), registry=_registry()).validate(body)
+    jsonschema.Draft202012Validator(_auth_schema()).validate(body)
 
 
 def results_digest(results: list[Result]) -> str:
