@@ -29,6 +29,9 @@ jobs:
   weekly:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: write
     environment: orchestrator          # protected environment: App credentials and the signing key exist only here
     env:
       ONLY: ${{ inputs.only }}
@@ -93,6 +96,18 @@ jobs:
           for r in $ONLY; do args+=(--only "$r"); done
           PYTHONPATH=src python3 -m menta_ci.cli "${args[@]}" | tee report.json
           rm -f "$RUNNER_TEMP/signing.pem"
+      - name: Surface what needs a human (one issue, updated in place, closed when everything is clear)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create menta-ci-attention --color B60205 --description "Menta CI needs a human" --force >/dev/null 2>&1 || true
+          body=$(PYTHONPATH=src python3 -m menta_ci.cli attention --state "$PWD/state" --report report.json || true)
+          num=$(gh issue list --state open --label menta-ci-attention --json number --jq '.[0].number // empty')
+          if [ -n "$body" ]; then
+            if [ -n "$num" ]; then printf '%s' "$body" | gh issue edit "$num" --body-file -
+            else printf '%s' "$body" | gh issue create --title "Menta CI: attention needed" --label menta-ci-attention --body-file -; fi
+          elif [ -n "$num" ]; then gh issue close "$num" --comment "Everything is clear." >/dev/null; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

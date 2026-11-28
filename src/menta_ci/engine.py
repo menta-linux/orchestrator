@@ -27,7 +27,7 @@ def _review(target, msg, err, cand, repro):
 
 def validate(debian_dir: Path, staging: Path, target: str, workdir: Path | None = None,
              baseline: Baseline | None = None, arch: str = "amd64", hooks_applied: bool = False,
-             built_debs: list[Path] | None = None) -> list[Result]:
+             built_debs: list[Path] | None = None, ground_truth_from_debs: bool = False) -> list[Result]:
     repro = f"menta-ci validate --packaging {debian_dir} --staging {staging} --target {target}"
     cand = tree_digest(staging)
     try:
@@ -40,7 +40,11 @@ def validate(debian_dir: Path, staging: Path, target: str, workdir: Path | None 
         base_own: Ownership | None = None
         base_ctl: SourceControl | None = None
         try:
-            own = compute_ownership(debian_dir, staging, workdir or td / "cand", hooks_applied)
+            if ground_truth_from_debs and built_debs:
+                # the install tree was derived from the one built package (no debian/tmp existed): what that .deb ships is the ground truth
+                own = ownership_from_debs(debian_dir, staging, built_debs, td / "debs")
+            else:
+                own = compute_ownership(debian_dir, staging, workdir or td / "cand", hooks_applied)
         except OwnershipError as e:
             if built_debs and "overrides" in str(e):
                 own = ownership_from_debs(debian_dir, staging, built_debs, td / "debs")     # the override ran in the real build: judge its outcome

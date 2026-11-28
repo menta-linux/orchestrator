@@ -30,20 +30,28 @@ class Upstream:
 
 
 def resolve_upstream(pkg_repo: Path, timeout: int = 90) -> Upstream:
-    """debian/watch is the version authority. A watch that yields nonsense is reported, never trusted or 'fixed'."""
-    if not (pkg_repo / "debian/watch").exists():
-        return Upstream("no-watch", detail="no debian/watch")
-    watch = (pkg_repo / "debian/watch").read_text()
-    if re.search(r"mode=git", watch):
-        # a git-HEAD watch is a snapshot source: never implicit (plan 4.2) — the packaging must say so, with a reason
+    """The version authority is uscan, driven by the package's one switch (debian/menta-ci.toml release_policy) through a generated watch,
+    or by an explicit debian/watch. A watch that yields nonsense is reported, never trusted or 'fixed'."""
+    import tempfile
+    from . import upstream_watch
+    explicit = (pkg_repo / "debian/watch").exists()
+    if not explicit and not (pkg_repo / "debian/menta-ci.toml").exists():
+        return Upstream("no-watch", detail="no debian/watch and no debian/menta-ci.toml")
+    if explicit and re.search(r"mode=git", (pkg_repo / "debian/watch").read_text()):
+        # an explicit git-HEAD watch is a snapshot source: it must be declared with the switch
         try:
             policy = menta_toml.load(pkg_repo / "debian").release_policy
         except menta_toml.ConfigError as e:
             return Upstream("error", detail=f"debian/menta-ci.toml invalid: {e}")
         if policy != "snapshot":
-            return Upstream("needs-policy", detail="debian/watch tracks git HEAD; add debian/menta-ci.toml with release_policy = \"snapshot\" "
-                                                   "and a snapshot_reason, or switch the watch to releases/tags")
-    p = subprocess.run(["uscan", "--dehs", "--report", "--no-download"], cwd=pkg_repo, capture_output=True, text=True, timeout=timeout)
+            return Upstream("needs-policy", detail="debian/watch tracks git HEAD; set release_policy = \"snapshot\" in debian/menta-ci.toml "
+                                                   "or switch the watch to releases/tags")
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            extra = upstream_watch.uscan_args(pkg_repo, Path(td))
+            p = subprocess.run(["uscan", *extra, "--dehs", "--report", "--no-download"], cwd=pkg_repo, capture_output=True, text=True, timeout=timeout)
+    except (upstream_watch.WatchError, menta_toml.ConfigError, OSError) as e:
+        return Upstream("error", detail=f"cannot derive the upstream watch: {str(e)[:250]}")
     return interpret_dehs(p.stdout, p.returncode, p.stderr)
 
 

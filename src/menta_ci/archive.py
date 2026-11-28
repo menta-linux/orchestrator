@@ -167,11 +167,11 @@ def verify_lock(buildinfo: Path, target: Target, *snapshots: ArchiveSnapshot, me
     unknown, leaked, bpo, pool = [], [], [], []
     for name, ver in deps:
         if menta_pool and name in menta_pool:
-            if isinstance(menta_pool, dict) and ver not in menta_pool[name]:     # a pool package must be exactly one of the provided builds
-                unknown.append((name, ver))
+            if not isinstance(menta_pool, dict) or ver in menta_pool[name]:
+                pool.append((name, ver))
                 continue
-            pool.append((name, ver))
-            continue
+            # not one of Menta's provided builds: it is still fine if a permitted Debian suite carries exactly this version (a higher Debian
+            # version of a same-named package wins over Menta's); anything else is contamination, checked below
         found = sorted({s for snap in snapshots for s in snap.suites_providing(name, ver)})
         if not found:
             hit = forbidden.suites_providing(name, ver) if forbidden else []

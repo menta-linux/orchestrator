@@ -210,7 +210,8 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
                        build_environment=used, version=run.version, source={"url": url if url.startswith("https://") else "https://invalid.example/" + tarball.name,
                        "sha256": sha, "filename": tarball.name},
                        dependency_snapshot={"archive_digest": snap.digest(), "pool": [{"package": d.name.split("_")[0], "version": d.name.split("_")[1],
-                                                                                      "sha256": sha256_file(d)} for d in pool_debs]},
+                                                                                      "sha256": sha256_file(d)} for d in pool_debs],
+                                            **({"menta_channel": run.menta_channel} if run.menta_channel else {})},
                        results=run.results, now=now)
     except au.AuthorizationError as e:
         store.transition(cid, "REVIEW", f"not authorizable: {e}", expect="VALIDATING")

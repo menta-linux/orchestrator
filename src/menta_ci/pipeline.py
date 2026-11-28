@@ -10,13 +10,13 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import archive, dose, menta_toml
+from . import archive, dose, menta_channel, menta_toml
 from .graph import load_source
 from .validators import dependency_rules as dr
 from .build import TargetOutcome, build_chain, resolve_chain, run_sbuild
 from .candidate import candidate_id, policy_digest, sha256_file
 from .engine import Baseline, validate
-from .ownership import OwnershipError, compute_ownership
+from .ownership import OwnershipError, compute_ownership, ownership_from_debs
 from .results import Result, verdict
 from .source import PreparedSource, SourceError, prepare
 from .targets import DEFAULT_POLICY, Target, load_targets
@@ -33,6 +33,7 @@ class CandidateRun:
     production: TargetOutcome | None = None
     notes: list[str] = field(default_factory=list)
     prepared: PreparedSource | None = None
+    menta_channel: dict | None = None            # {channel, packages_sha256}: Menta's published channel used as a build-dependency source
 
     def to_dict(self) -> dict:
         return {"state": self.state, "candidate_id": self.candidate_id, "version": self.version, "notes": self.notes,
@@ -52,6 +53,17 @@ def _gate_state(results: list[Result]) -> str | None:
     return {"FAIL": "FAIL", "REVIEW": "REVIEW", "INFRA_ERROR": "INFRA_ERROR"}.get(v)
 
 
+def _single_binary_tree(debs: list[Path], dest: Path) -> Path | None:
+    """Unpack the only non-debug binary package: for a source that builds exactly one, it IS the install tree. None otherwise."""
+    import subprocess as sp
+    real = [d for d in debs if not d.name.split("_")[0].endswith("-dbgsym")]
+    if len(real) != 1:
+        return None
+    dest.mkdir(parents=True)
+    sp.run(["dpkg-deb", "-x", str(real[0]), str(dest)], check=True)
+    return dest
+
+
 def _extract(tarf: Path, dest: Path) -> Path:
     dest.mkdir(parents=True)
     with tarfile.open(tarf) as t:
@@ -62,7 +74,7 @@ def _extract(tarf: Path, dest: Path) -> Path:
 def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: str, target_name: str, workdir: Path,
                   arch: str = "amd64", baseline: Baseline | None = None, production: bool = True, accepted: tuple[str, ...] = (),
                   policy_dir: Path = DEFAULT_POLICY, pool_dirs: tuple[Path, ...] = (), pool_debs: tuple[Path, ...] = (),
-                  snapshot_provider=None) -> CandidateRun:
+                  snapshot_provider=None, menta_provider=None) -> CandidateRun:
     targets = load_targets(policy_dir)
     chain = resolve_chain(targets, target_name)
     native = chain[0]
@@ -90,8 +102,13 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
     if bad or prep.dsc is None:
         return _hold("FAIL", run)
 
+    # --- Menta's own published channel (signed, verified) is a build-dependency source next to Debian ---------------
+    pub = (menta_provider or (lambda ch: menta_channel.published(menta_channel.repo_for(ch, policy_dir))))(native.channel)
+    menta_repo = menta_channel.repo_for(native.channel, policy_dir) if pub else None
+    run.menta_channel = {"channel": native.channel, "packages_sha256": pub.packages_sha256} if pub else None
+
     # --- probe build with the shared engine; the pre-split install tree is exported for structural validation -------
-    probe = build_chain(prep.dsc, chain, workdir / "probe", arch, export=True, extra_packages=pool_debs)
+    probe = build_chain(prep.dsc, chain, workdir / "probe", arch, export=True, extra_packages=pool_debs, menta_repo=menta_repo)
     run.probe = probe
     if probe.state != "BUILT":
         last = probe.attempts[-1]
@@ -107,15 +124,20 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
         return _hold(probe.state, run, *held)
     used = probe.used
     assert used is not None
+    derived_tree = used.export is None
     if used.export is None:
-        # e.g. the package installs straight into debian/<pkg>: no pre-split tree exists to compare against
-        return _hold("REVIEW", run, Result("ENG-001", "REVIEW", native.name, "pre-split install tree unavailable after a successful build",
-                                           {"attempt": used.to_dict()}, expected="debian/tmp holds the upstream install tree",
-                                           actual="the build produced no debian/tmp; ownership cannot be verified against upstream's installation",
-                                           tool="menta-ci probe export", reproduction=" ".join(used.command)))
-    staging = _extract(used.export, workdir / "probe-install-tree")
+        # the package installs straight into debian/<pkg> (no debian/tmp). With ONE binary package that tree is exactly the built package's
+        # contents, so derive it from the .deb instead of asking packagers for a workaround; several binaries cannot be told apart this way.
+        tree = _single_binary_tree(used.debs, workdir / "probe-install-tree")
+        if tree is None:
+            return _hold("REVIEW", run, Result("ENG-001", "REVIEW", native.name, "pre-split install tree unavailable after a successful build",
+                                               {"attempt": used.to_dict()}, expected="debian/tmp holds the upstream install tree",
+                                               actual="the build produced no debian/tmp and has several binary packages: ownership cannot be verified against upstream's installation",
+                                               tool="menta-ci probe export", reproduction=" ".join(used.command)))
+        used.export = tree
+    staging = used.export if used.export.is_dir() else _extract(used.export, workdir / "probe-install-tree")
     res = validate(prep.srcdir / "debian", staging, native.name, workdir / "own", baseline=baseline, arch=arch, hooks_applied=True,
-                   built_debs=list(used.debs))
+                   built_debs=list(used.debs), ground_truth_from_debs=derived_tree)
     run.results += res
 
     # --- dependency-environment lock: nothing outside the permitted suites, no Sid in a Stable target ----------------
@@ -128,6 +150,8 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
         import subprocess as _sp
         n, v = _sp.run(["dpkg-deb", "-f", str(d), "Package", "Version"], capture_output=True, text=True, check=True).stdout.split("\n")[:2]
         pool_versions.setdefault(n.split(": ")[1], set()).add(v.split(": ")[1])
+    for n, vs in pub.packages.items():
+        pool_versions.setdefault(n, set()).update(vs)
     lock = archive.verify_lock(used.buildinfo, used_target, before, after, menta_pool=pool_versions or None)
     if not lock.ok and used_target.forbidden_suites:
         try:
@@ -153,7 +177,7 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
     node = load_source(prep.srcdir / "debian", pkg_repo.name)
     pool = [load_source(d, d.parent.name) for d in pool_dirs if load_source(d, d.parent.name).source != node.source]
     repro = f"menta-ci candidate --repo {pkg_repo.name} --upstream {upstream} --target {target_name}"
-    dep_ctx = dr.DepContext(used.buildinfo, used_target, after, node, pool, cfg, arch, repro, policy_dir, menta_pool=set(pool_versions))
+    dep_ctx = dr.DepContext(used.buildinfo, used_target, after, node, pool, cfg, arch, repro, policy_dir, menta_pool=set(pool_versions), menta_index=pub.index_text)
     run.results += dr.evaluate_build(dep_ctx, lock)
     held = _gate_state(run.results)
     if held:
@@ -164,7 +188,7 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
         return run
 
     # --- "worker" build (same engine, same inputs) + final binary verification --------------------------------------
-    prod = build_chain(prep.dsc, [used_target], workdir / "production", arch, extra_packages=pool_debs)
+    prod = build_chain(prep.dsc, [used_target], workdir / "production", arch, extra_packages=pool_debs, menta_repo=menta_repo)
     run.production = prod
     if prod.state != "BUILT":
         return _hold(prod.state, run, Result("BLD-005", "FAIL", used_target.name, "worker build failed after a passing probe", {"reason": prod.reason},
@@ -172,7 +196,8 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
                                              reproduction=" ".join(prod.attempts[-1].command)))
     out = prod.used
     try:
-        predicted = compute_ownership(prep.srcdir / "debian", staging, workdir / "own2", hooks_applied=True)
+        predicted = (ownership_from_debs(prep.srcdir / "debian", staging, list(used.debs), workdir / "own2") if derived_tree
+                     else compute_ownership(prep.srcdir / "debian", staging, workdir / "own2", hooks_applied=True))
     except OwnershipError:
         predicted = None
     final = [*binary_rules.pkg010_consistency(out.changes.parent, prep.dsc, prep.source_sha256, prep.version, used_target.name,

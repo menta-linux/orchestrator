@@ -14,6 +14,9 @@ jobs:
   reconcile:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: write
     environment: orchestrator
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -49,14 +52,61 @@ jobs:
             run_id=$(gh run list --workflow $wf --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
             if [ -n "$run_id" ]; then gh run download "$run_id" --name orchestrator-state --dir state && break || true; fi
           done
-      - name: Reconcile
+      - name: Narrow GitHub App token to deliver into artifacts (the App needs contents write there; off until MENTA_CI_DELIVER=true)
+        id: deliver
+        if: ${{ vars.MENTA_CI_DELIVER == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.MENTA_CI_APP_ID }}
+          private-key: ${{ secrets.MENTA_CI_APP_KEY }}
+          owner: menta-linux
+          repositories: artifacts
+          permission-contents: write
+          permission-metadata: read
+      - name: Check out artifacts (read-only credentials are not persisted; the push below uses the delivery token explicitly)
+        if: ${{ vars.MENTA_CI_DELIVER == 'true' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: menta-linux/artifacts
+          path: artifacts
+          persist-credentials: false
+      - name: Reconcile (and deliver every verified build when enabled)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          MENTA_CI_DELIVER_TOKEN: ${{ steps.deliver.outputs.token }}
           PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+          DELIVER: ${{ vars.MENTA_CI_DELIVER }}
         run: |
           set -o pipefail
           printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
-          PYTHONPATH=src python3 -m menta_ci.cli reconcile --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --allow-remote | tee report.json
+          args=(reconcile --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --allow-remote)
+          [ "$DELIVER" = "true" ] && args+=(--deliver-to "$GITHUB_WORKSPACE/artifacts" --cache "$RUNNER_TEMP/assets")
+          PYTHONPATH=src python3 -m menta_ci.cli "${args[@]}" | tee report.json
+      - name: Commit the channel moves (compare-and-swap lives in the store; this push is retried against concurrent ones)
+        if: ${{ vars.MENTA_CI_DELIVER == 'true' }}
+        env:
+          DELIVER_TOKEN: ${{ steps.deliver.outputs.token }}
+        run: |
+          cd artifacts
+          git config user.name "menta-ci"
+          git config user.email "menta-ci@users.noreply.github.com"
+          git add channels.json snapshots history.jsonl builds
+          git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
+          git commit -q -m "accept verified builds"
+          url="https://x-access-token:${DELIVER_TOKEN}@github.com/menta-linux/artifacts.git"
+          for i in 1 2 3 4 5; do git push "$url" HEAD:main && exit 0; git pull --rebase -q "$url" main; done; exit 1
+      - name: Surface what needs a human (one issue, updated in place, closed when everything is clear)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create menta-ci-attention --color B60205 --description "Menta CI needs a human" --force >/dev/null 2>&1 || true
+          body=$(PYTHONPATH=src python3 -m menta_ci.cli attention --state "$PWD/state" --report report.json || true)
+          num=$(gh issue list --state open --label menta-ci-attention --json number --jq '.[0].number // empty')
+          if [ -n "$body" ]; then
+            if [ -n "$num" ]; then printf '%s' "$body" | gh issue edit "$num" --body-file -
+            else printf '%s' "$body" | gh issue create --title "Menta CI: attention needed" --label menta-ci-attention --body-file -; fi
+          elif [ -n "$num" ]; then gh issue close "$num" --comment "Everything is clear." >/dev/null; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

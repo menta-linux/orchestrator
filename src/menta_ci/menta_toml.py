@@ -15,6 +15,7 @@ class PackageConfig:
     enabled: bool = True
     release_policy: str = "releases"
     snapshot_reason: str = ""
+    snapshot_base: str = ""                            # version snapshots are numbered from; default: upstream's latest release
     upstream_url: str = ""
     targets: tuple[str, ...] = ()                      # empty = every target
     forbid_backports: frozenset[str] = frozenset()
@@ -35,11 +36,9 @@ def parse(text: str) -> PackageConfig:
         jsonschema.validate(doc, load_schema("menta-ci.schema.json"))
     except (tomllib.TOMLDecodeError, jsonschema.ValidationError) as e:
         raise ConfigError(str(e).splitlines()[0]) from e
-    if doc.get("release_policy") == "snapshot" and not doc.get("snapshot_reason"):
-        raise ConfigError("release_policy = 'snapshot' requires a snapshot_reason (no implicit HEAD builds)")
     d = doc.get("dependencies", {})
     return PackageConfig(doc.get("enabled", True), doc.get("release_policy", "releases"), doc.get("snapshot_reason", ""),
-                         doc.get("upstream_url", ""), tuple(doc.get("targets", ())), frozenset(d.get("forbid_backports", ())),
+                         doc.get("snapshot_base", ""), doc.get("upstream_url", ""), tuple(doc.get("targets", ())), frozenset(d.get("forbid_backports", ())),
                          frozenset(d.get("approved_backports", ())), d.get("max_backports"))
 
 

@@ -14,8 +14,15 @@ def fetch_source(pkg_repo: Path, version: str, dest: Path) -> tuple[Path, str]:
     """Download exactly `version`; returns (tarball, upstream url). The orchestrator hashes it: that digest is what gets authorized."""
     import re
     dest.mkdir(parents=True, exist_ok=True)
-    p = subprocess.run(["uscan", "--dehs", "--download-version", version, "--destdir", str(dest), "--no-symlink"], cwd=pkg_repo,
-                       capture_output=True, text=True, timeout=600)
+    import tempfile
+    from . import upstream_watch
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            tree = upstream_watch.fetch_tree(pkg_repo, Path(td)) or pkg_repo
+            p = subprocess.run(["uscan", "--dehs", "--download-version", version, "--destdir", str(dest), "--no-symlink"], cwd=tree,
+                               capture_output=True, text=True, timeout=600)
+    except (upstream_watch.WatchError, OSError) as e:
+        raise FetchError(f"cannot derive the upstream watch: {str(e)[:250]}") from e
     m = re.search(r"<dehs>.*?</dehs>", p.stdout, re.S)
     if not m:
         raise FetchError(f"uscan produced no report (rc={p.returncode}): {(p.stdout + p.stderr)[-300:]}")

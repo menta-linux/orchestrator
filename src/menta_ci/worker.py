@@ -15,7 +15,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from . import __version__, authorization as au
+from . import __version__, archive, authorization as au, menta_channel
 from .build import build_chain
 from .candidate import policy_digest, sha256_file
 from .source import SourceError, packaging_commit, prepare
@@ -89,7 +89,18 @@ def run(authorization: Path, public_key: Path, checkout: Path, repository: str, 
     if prep.dsc is None or prep.version != body["version"]:
         return _refuse(out, "VERSION", f"prepared version {prep.version} != authorized {body['version']} (or a patch no longer applies)")
 
-    outcome = build_chain(prep.dsc, [env], workdir / "build", arch, extra_packages=tuple(pool))
+    menta_repo = None
+    bound = body["dependency_snapshot"].get("menta_channel")
+    if bound:
+        # the authorization bound Menta's published channel as a dependency source: refuse if it has moved or cannot be verified
+        try:
+            menta_repo = menta_channel.repo_for(bound["channel"], policy_dir)
+            now_pub = menta_channel.published(menta_repo, arch)
+        except (menta_channel.ChannelError, archive.ArchiveError, OSError) as e:
+            return _refuse(out, "CHANNEL", f"Menta channel {bound['channel']} unavailable or unverifiable: {str(e)[:150]}")
+        if now_pub.packages_sha256 != bound["packages_sha256"]:
+            return _refuse(out, "CHANNEL-MOVED", f"Menta channel {bound['channel']} changed since authorization (index {now_pub.packages_sha256[:12]} != {bound['packages_sha256'][:12]}): re-authorize")
+    outcome = build_chain(prep.dsc, [env], workdir / "build", arch, extra_packages=tuple(pool), menta_repo=menta_repo)
     att = outcome.used or outcome.attempts[-1]
     out.mkdir(parents=True, exist_ok=True)
     files = []

@@ -65,13 +65,14 @@ def test_menta_ci_toml_validation_and_enrollment(tmp_path):
     ok = 'schema_version = 1\nrelease_policy = "snapshot"\nsnapshot_reason = "upstream has no releases yet"\n[dependencies]\nforbid_backports = ["libc6"]\n'
     c = menta_toml.parse(ok)
     assert c.release_policy == "snapshot" and c.forbid_backports == {"libc6"}
-    for bad in ('schema_version = 2\n', 'schema_version = 1\nunknown = 1\n', 'schema_version = 1\nrelease_policy = "snapshot"\n',
+    for bad in ('schema_version = 2\n', 'schema_version = 1\nunknown = 1\n',
                 'schema_version = 1\nrelease_policy = "nonsense"\n', 'not toml ['):
         try:
             menta_toml.parse(bad)
             raise AssertionError(bad)
         except menta_toml.ConfigError:
             pass
+    assert menta_toml.parse('schema_version = 1\nrelease_policy = "snapshot"\nsnapshot_base = "1.2"\n').snapshot_base == "1.2"   # the switch alone is enough
     ctl = "Source: foo\nSection: x\n\nPackage: foo\nArchitecture: any\nDescription: d\n d\n"
     import synth
     wf = synth.conforming_workflow()

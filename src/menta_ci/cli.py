@@ -58,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     rc.add_argument("--public-key", type=Path, required=True)
     rc.add_argument("--allow-remote", action="store_true")
     rc.add_argument("--candidate")
+    rc.add_argument("--deliver-to", type=Path, help="checkout of the artifacts repository: deliver every VERIFIED build into its channel (needs GH_TOKEN with write access there)")
+    rc.add_argument("--artifacts-repo", default="menta-linux/artifacts")
+    rc.add_argument("--cache", type=Path, default=Path.home() / ".cache/menta-ci/assets")
 
     dp = sub.add_parser("dispatch", help="dispatch one AUTHORIZED candidate (dry run by default)")
     dp.add_argument("--candidate", required=True)
@@ -85,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     ac.add_argument("--build", required=True)
     ac.add_argument("--cache", type=Path, required=True)
     ac.add_argument("--actor", default="menta-ci")
+    at = sub.add_parser("attention", help="print the markdown list of candidates that need a human (empty output = nothing to do)")
+    at.add_argument("--state", type=Path, required=True)
+    at.add_argument("--report", type=Path, help="weekly report.json (unresolvable upstreams are listed too)")
     sp = sub.add_parser("status-page", help="render the static package-status table (Menta channels vs Debian vs upstream)")
     sp.add_argument("--artifacts", type=Path, required=True)
     sp.add_argument("--repos", type=Path, required=True, help="directory of pkg-* checkouts (read for their debian/watch)")
@@ -180,6 +186,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"INVALID {e}", file=sys.stderr)
             return 1
         print(json.dumps({"valid": True, "candidate_id": body["candidate_id"], "repository": body["repository"], "expires_at": body["expires_at"]}))
+        return 0
+    if a.cmd == "attention":
+        from . import attention
+        from .store import Store
+        problems = []
+        if a.report and a.report.exists():
+            try:
+                problems = [(e["repo"], e["reason"]) for e in json.loads(a.report.read_text()).get("entries", []) if e.get("kind") == "package" and e.get("state") in ("REVIEW", "FAIL")]
+            except (ValueError, KeyError):
+                pass
+        print(attention.render(attention.collect(Store(a.state / "state")), problems), end="")
         return 0
     if a.cmd == "status-page":
         from . import archive, status_page
@@ -281,7 +298,15 @@ def _orchestrate(a) -> int:
     gate = lambda b, body, rec: default_final_gate(b, body, rec)
     outs = ({a.candidate: reconcile_candidate(store, auths, tr, a.candidate, pub, a.work / "fetched", gate, now)} if a.candidate
             else reconcile_all(store, auths, tr, pub, a.work / "fetched", gate, now))
-    print(json.dumps({c: {"state": o.state, "reason": o.reason} for c, o in outs.items()}, indent=1, sort_keys=True))
+    report = {c: {"state": o.state, "reason": o.reason} for c, o in outs.items()}
+    if a.deliver_to:
+        from . import accept_flow, deliver as dl
+        from .artifacts_layer import ArtifactStore
+        delivered = dl.deliver(store, auths, ArtifactStore(a.deliver_to), a.artifacts_repo, dl.gh_publish_assets(a.artifacts_repo),
+                               accept_flow.snapshot_validator(a.cache), pub, lambda cid: outs[cid].results if cid in outs else [])
+        for c, v in delivered.items():
+            report.setdefault(c, {})["delivery"] = v
+    print(json.dumps(report, indent=1, sort_keys=True))
     return 0
 
 

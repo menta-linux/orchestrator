@@ -103,7 +103,7 @@ def _has_members(tar_path: Path) -> bool:
 
 def run_sbuild(dsc: Path, target: Target, outdir: Path, arch: str = "amd64", extra_repositories: tuple[str, ...] = (),
                export_install_tree: Path | None = None, timeout: int = 3600, label: str | None = None,
-               extra_packages: tuple[Path, ...] = ()) -> BuildAttempt:
+               extra_packages: tuple[Path, ...] = (), menta_repo=None) -> BuildAttempt:
     outdir.mkdir(parents=True, exist_ok=True)
     # sbuild's unshare mode runs build-failed hooks in a mount namespace where /tmp is private: stage the export
     # under $HOME/.cache (visible in every hook) and move it next to the other outputs afterwards.
@@ -117,6 +117,8 @@ def run_sbuild(dsc: Path, target: Target, outdir: Path, arch: str = "amd64", ext
         cmd += [f"--build-dep-resolver={target.build_dep_resolver}"]
     for r in extra_repositories:
         cmd += ["--extra-repository", r]
+    if menta_repo is not None:                       # Menta's own published channel (signed index; key installed into the chroot by sbuild)
+        cmd += ["--extra-repository", menta_repo.sources_line, "--extra-repository-key", str(menta_repo.keyring)]
     for deb in extra_packages:                      # verified prerequisite builds: sbuild's own internal (trusted-by-construction) repository
         cmd += ["--extra-package", str(deb)]
     if staged is not None:
@@ -166,13 +168,14 @@ class TargetOutcome:
 
 
 def build_chain(dsc: Path, chain: list[Target], workdir: Path, arch: str = "amd64", export: bool = False,
-                runner=run_sbuild, extra_packages: tuple[Path, ...] = ()) -> TargetOutcome:
+                runner=run_sbuild, extra_packages: tuple[Path, ...] = (), menta_repo=None) -> TargetOutcome:
     """Try native first. Only a *dependency-resolution* failure advances to the next (backports) element."""
     attempts: list[BuildAttempt] = []
     for i, t in enumerate(chain):
         extra = (f"deb {t.mirror} {t.backports_suite} {' '.join(t.components)}",) if t.backports_suite else ()
         exp = (workdir / f"{t.name}-install-tree.tar") if export else None
-        a = runner(dsc, t, workdir / t.name, arch, extra, exp, **({"extra_packages": extra_packages} if extra_packages else {}))
+        kw = {**({"extra_packages": extra_packages} if extra_packages else {}), **({"menta_repo": menta_repo} if menta_repo else {})}
+        a = runner(dsc, t, workdir / t.name, arch, extra, exp, **kw)
         attempts.append(a)
         if a.kind == "built":
             return TargetOutcome(chain[0].name, "BUILT", attempts, a, used_backports=bool(t.backports_suite))

@@ -216,6 +216,7 @@ class DepContext:
     repro: str
     policy_dir: Path = DEFAULT_POLICY
     menta_pool: set = field(default_factory=set)
+    menta_index: str = ""                    # Menta's published Packages index: part of the world the solver reasons about
 
     def __post_init__(self):
         self._tmp = Path(tempfile.mkdtemp(prefix="menta-idx-"))
@@ -226,8 +227,12 @@ class DepContext:
         d = self._tmp / str(self._n)
         d.mkdir()
         t = self.target
-        return dose.write_index(self.snapshot, d, t.permitted_suites,
-                                only=None if allowed is None or not t.backports_suite else {t.backports_suite: allowed})
+        files = dose.write_index(self.snapshot, d, t.permitted_suites,
+                                 only=None if allowed is None or not t.backports_suite else {t.backports_suite: allowed})
+        if self.menta_index:
+            (d / "menta_published_Packages").write_text(self.menta_index)
+            files.append(d / "menta_published_Packages")
+        return files
 
 
 def evaluate_build(ctx: DepContext, lock: LockReport) -> list[Result]:
