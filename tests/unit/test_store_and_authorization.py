@@ -196,3 +196,20 @@ def test_a_killed_validation_does_not_block_its_version_forever(tmp_path):
     t[0] += dt.timedelta(hours=7)                                                     # the run died long ago
     need, why = store.needs_work(cand, cid, "d" * 64)
     assert need and "INFRA_ERROR retry" in why and store.get(cid)["state"] == "INFRA_ERROR"
+
+
+def test_a_dependency_lock_review_after_the_build_is_retried_with_a_budget(tmp_path):
+    from menta_ci.store import Store
+    store = Store(tmp_path)
+    cand = {"schema_version": 1, "source_package": "p", "upstream_version": "1", "source_sha256": "a" * 64, "packaging_commit": "b" * 40, "target": "trixie",
+            "architecture": "amd64", "environment_digest": "d" * 64, "policy_digest": "e" * 64}
+    cid = "sha256:" + "8" * 64
+    store.create(cid, cand, "pkg-p", "1", "d" * 64)
+    for new in ("VALIDATING", "AUTHORIZED", "DISPATCHED", "BUILT"):
+        store.transition(cid, new, "x")
+    store.transition(cid, "REVIEW", "final verification: BLD-002 REVIEW")
+    assert store.needs_work(cand, cid, "d" * 64)[0] is True                                  # same archive environment, still retried
+    for _ in range(2):
+        store.transition(cid, "VALIDATING", "retry", expect=store.get(cid)["state"])
+        store.transition(cid, "REVIEW", "final verification: BLD-002 REVIEW")
+    assert store.needs_work(cand, cid, "d" * 64)[0] is False                                 # three strikes: a human is told

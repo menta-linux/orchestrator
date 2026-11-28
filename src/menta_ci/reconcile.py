@@ -190,9 +190,18 @@ def reconcile_all(store: Store, auth_store: au.AuthorizationStore, transport: Tr
     """Every DISPATCHED candidate, each isolated: one broken result never stops the others."""
     out: dict[str, Outcome] = {}
     for rec in store.all():
+        if rec["state"] == "BUILT":
+            # reconciliation is synchronous: a candidate found BUILT here means the run that verified it died before finishing. Hold it as a transient
+            # infrastructure error so it is retried (bounded) instead of staying BUILT forever.
+            store.transition(rec["candidate_id"], "INFRA_ERROR", "final verification never completed (the run died after the build was accepted)", expect="BUILT")
+            out[rec["candidate_id"]] = Outcome("INFRA_ERROR", "final verification never completed: will be retried")
+            continue
         if rec["state"] == "DISPATCHED":
             try:
                 out[rec["candidate_id"]] = reconcile_candidate(store, auth_store, transport, rec["candidate_id"], public_key, fetch_dir, final_gate, now, **kw)
             except Exception as e:                      # noqa: BLE001 - isolation is the point
                 out[rec["candidate_id"]] = Outcome("INFRA_ERROR", f"reconcile crashed: {type(e).__name__}: {e}")
+                cur = store.get(rec["candidate_id"])
+                if cur and cur["state"] == "BUILT":      # crashed after the build was accepted: park it so a later run can retry it
+                    store.transition(rec["candidate_id"], "INFRA_ERROR", f"reconcile crashed: {type(e).__name__}: {str(e)[:150]}", expect="BUILT")
     return out

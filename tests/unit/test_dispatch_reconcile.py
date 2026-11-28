@@ -401,3 +401,18 @@ def test_the_token_never_follows_a_redirect_to_another_host():
     other = h.redirect_request(req, None, 302, "Found", {}, "https://pipelines.actions.githubusercontent.com/blob?sig=x")
     same = h.redirect_request(req, None, 302, "Found", {}, "https://api.github.com/elsewhere")
     assert other.get_header("Authorization") is None and same.get_header("Authorization") == "Bearer secret"
+
+
+def test_a_candidate_left_built_by_a_dead_run_is_parked_for_retry_not_forgotten(tmp_path):
+    from menta_ci.reconcile import reconcile_all
+    from menta_ci.store import Store
+    store = Store(tmp_path)
+    cand = {"schema_version": 1, "source_package": "p", "upstream_version": "1", "source_sha256": "a" * 64, "packaging_commit": "b" * 40, "target": "trixie",
+            "architecture": "amd64", "environment_digest": "d" * 64, "policy_digest": "e" * 64}
+    cid = "sha256:" + "7" * 64
+    store.create(cid, cand, "pkg-p", "1", "d" * 64)
+    for new in ("VALIDATING", "AUTHORIZED", "DISPATCHED", "BUILT"):
+        store.transition(cid, new, "x")
+    out = reconcile_all(store, None, None, None, tmp_path / "f", None, None)
+    assert out[cid].state == "INFRA_ERROR" and store.get(cid)["state"] == "INFRA_ERROR"
+    assert store.needs_work(cand, cid, "d" * 64)[0] is True                      # and a later weekly run retries it

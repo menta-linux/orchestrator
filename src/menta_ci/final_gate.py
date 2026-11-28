@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import archive, menta_toml
+from . import archive, menta_channel, menta_toml
 from .graph import load_source
 from .results import Result
 from .targets import DEFAULT_POLICY, load_targets
@@ -28,7 +28,17 @@ def default_final_gate(bundle: Path, body: dict, rec: dict, policy_dir: Path = D
     out += binary_rules.pkg009_lintian(changes, t.name)
     snap_for = snapshot_provider or (lambda tt: archive.capture(tt, arch))
     first, second = snap_for(t), snap_for(t)
-    lock = archive.verify_lock(bi, t, first, second)
+    # Menta's published channel, when the authorization bound it as a dependency source: the build was allowed to use it, so the gate knows it too
+    bound = body.get("dependency_snapshot", {}).get("menta_channel")
+    published = None
+    if bound:
+        try:
+            published = menta_channel.published(menta_channel.repo_for(bound["channel"], policy_dir), arch)
+        except (menta_channel.ChannelError, archive.ArchiveError, OSError) as e:
+            return out + [Result("BLD-002", "INFRA_ERROR", t.name, f"Menta channel {bound['channel']} unavailable for the dependency check: {str(e)[:120]}",
+                                 {"error": str(e)[:300]}, expected="the bound Menta channel can be read and verified", actual=str(e)[:200],
+                                 tool="menta-ci archive lock", reproduction=repro)]
+    lock = archive.verify_lock(bi, t, first, second, menta_pool=(published.packages if published else None))
     if lock.ok:
         out.append(Result("BLD-002", "PASS", t.name, f"all {lock.total} build dependencies come from permitted suites {sorted(lock.by_suite)}",
                           {"by_suite": lock.by_suite}, tool="menta-ci archive lock", reproduction=repro))
@@ -47,7 +57,8 @@ def default_final_gate(bundle: Path, body: dict, rec: dict, policy_dir: Path = D
         node = load_source(Path(td) / "src" / "debian", body["candidate"]["source_package"])
         cfg = menta_toml.load(Path(td) / "src" / "debian")
         pool = [load_source(d, d.parent.name) for d in pool_dirs if load_source(d, d.parent.name).source != node.source]
-        ctx = dr.DepContext(bi, t, second, node, pool, cfg, arch, repro, policy_dir)
+        ctx = dr.DepContext(bi, t, second, node, pool, cfg, arch, repro, policy_dir, menta_pool=set(published.packages if published else ()),
+                            menta_index=(published.index_text if published else ""))
         out += dr.evaluate_build(ctx, lock)
         out.append(dr.runtime_check(ctx, sorted(bundle.glob("*.deb")), lock))
     if deep is not None and not any(r.status in ("FAIL", "REVIEW", "INFRA_ERROR") for r in out):
