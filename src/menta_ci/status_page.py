@@ -106,8 +106,8 @@ def build_site(artifacts: Path, repos_dir: Path, out: Path, deb_stable_provider:
     from .discovery import local_repos, check
     enrolled = {}
     for r in local_repos(repos_dir):
-        c = check(r, require_workflow=False)
-        if c.source_package:
+        c = check(r)                                  # only properly enrolled repositories: obsolete or non-standard ones are not listed
+        if c.enrolled and c.source_package:
             enrolled[c.source_package] = repos_dir / r.name
     sources = sorted(set(menta) | set(enrolled))
     up = {}
