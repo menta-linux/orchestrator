@@ -22,8 +22,7 @@ jobs:
     env:
       CANDIDATE_ID: ${{ inputs.candidate_id }}
       AUTHORIZATION_ID: ${{ inputs.authorization_id }}
-      AUTH_BASE_URL: ${{ vars.MENTA_CI_AUTH_BASE_URL }}
-      PUBLIC_KEY: ${{ vars.MENTA_CI_PUBLIC_KEY }}
+      AUTH_BASE_URL: https://github.com/menta-linux/orchestrator/releases/download/authorizations     # signed records: authenticity comes from the signature, not from this host
     steps:
       - name: Validate identifiers before using them anywhere
         run: |
@@ -32,10 +31,17 @@ jobs:
       - name: Short build id for the artifact name (expressions have no substring function)
         id: short
         run: echo "id=$(printf '%s' "${CANDIDATE_ID#sha256:}" | tr -cd '0-9a-f' | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned orchestrator
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: menta-linux/orchestrator
+          ref: ${{ inputs.orchestrator_sha }}
+          path: orchestrator
+          persist-credentials: false
       - name: Fetch the signed authorization (authenticity comes from its signature, not from the transport)
         run: |
           curl --fail --silent --show-error --location --proto '=https' "$AUTH_BASE_URL/$AUTHORIZATION_ID.json" -o "$RUNNER_TEMP/authorization.json"
-          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
+          cp orchestrator/policy/authorization-public-key.pem "$RUNNER_TEMP/public.pem"     # pinned with the orchestrator commit: rotating the key needs a reviewed re-pin
           echo "commit=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['body']['candidate']['packaging_commit'])" "$RUNNER_TEMP/authorization.json")" >> "$GITHUB_OUTPUT"
         id: auth
       - name: Check out the authorized packaging commit (the dispatch ref is not a substitute)
@@ -43,13 +49,6 @@ jobs:
         with:
           ref: ${{ steps.auth.outputs.commit }}
           path: package
-          persist-credentials: false
-      - name: Check out the pinned orchestrator
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: menta-linux/orchestrator
-          ref: ${{ inputs.orchestrator_sha }}
-          path: orchestrator
           persist-credentials: false
       - name: Install tooling (distribution packages only)
         run: |
