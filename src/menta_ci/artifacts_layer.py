@@ -205,6 +205,37 @@ class ArtifactStore:
                 return {"channel": channel, "snapshot": cand["snapshot_id"], "generation": now["generation"], "changed": True}
         raise Conflict(f"channel {channel} kept moving: gave up after {retries} rebases")
 
+    # ------------------------------------------------------------ retiring a source
+    def retire(self, sources: list[str], channel: str, actor: str, reason: str) -> dict:
+        """Drop whole sources from `staging` or `unstable` (the package is no longer shipped). A new snapshot is written and logged; the old
+        one stays, so the step can be undone. `stable` is never edited: it follows by the reviewed promotion of a staging snapshot."""
+        if channel not in ("staging", "unstable"):
+            raise ArtifactError("only staging and unstable are edited directly; stable follows by promotion")
+        if not sources or not actor or not reason:
+            raise ArtifactError("retiring needs the sources, an actor and a reason")
+        with self._lock():
+            now = self.channels()
+            base = self.snapshot(now["channels"][channel]["snapshot"])
+            if base is None:
+                return {"channel": channel, "changed": False, "removed": []}
+            kept = [p for p in base["packages"] if p["source"] not in sources]
+            removed = sorted(p["package"] for p in base["packages"] if p["source"] in sources)
+            if not removed:
+                return {"channel": channel, "changed": False, "removed": []}
+            cand = {**base, "previous": base["snapshot_id"], "packages": kept,
+                    "sources": {k: v for k, v in base["sources"].items() if k not in sources},
+                    "builds": sorted({p["build_id"] for p in kept}), "validation": []}
+            cand["snapshot_id"] = snapshot_id(cand)
+            jsonschema.validate(cand, _schema("snapshot"))
+            _write_once(self.root / "snapshots" / f"{cand['snapshot_id']}.json", cand)
+            old = now["channels"][channel]["snapshot"]
+            now["channels"][channel]["snapshot"] = cand["snapshot_id"]
+            now["generation"] += 1
+            self._write_channels(now)
+            self._history({"generation": now["generation"], "channel": channel, "from": old, "to": cand["snapshot_id"], "actor": actor,
+                           "kind": "retire", "sources": sorted(sources), "reason": reason})
+            return {"channel": channel, "changed": True, "removed": removed, "snapshot": cand["snapshot_id"], "generation": now["generation"]}
+
     # ------------------------------------------------------------ manual promotion
     def promote(self, snapshot_id_: str, actor: str, evidence: str, channel: str = "stable", dry_run: bool = False) -> dict:
         """Point `stable` at an exact, previously *accepted staging* snapshot. No rebuild, no re-resolution: the bytes are the tested bytes."""

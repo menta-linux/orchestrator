@@ -306,3 +306,17 @@ def test_an_unaccepted_manifest_may_be_replaced_and_a_failed_accept_leaves_nothi
         store.ingest_build({**m2, "version": "9.9"})              # identity and content stay write-once even before acceptance
     store.discard_unaccepted(bid)
     assert not (tmp_path / "builds" / ("5" * 64 + ".json")).exists()
+
+
+def test_retiring_a_source_drops_only_its_packages_logs_it_and_never_touches_stable(st):
+    add(st, build("alpha", "1.0-1"))
+    add(st, build("beta", "1.0-1"))
+    before = st.channels()["channels"]["staging"]["snapshot"]
+    r = st.retire(["alpha"], "staging", "owner", "no longer shipped")
+    assert r["changed"] and names(st, "staging") and all(p["source"] != "alpha" for p in st.snapshot(r["snapshot"])["packages"])
+    assert any(p["source"] == "beta" for p in st.snapshot(r["snapshot"])["packages"])
+    assert st.snapshot(before) and st.history()[-1]["kind"] == "retire" and st.verify_snapshot(r["snapshot"]) == []
+    assert st.retire(["alpha"], "staging", "owner", "again")["changed"] is False
+    st.promote(r["snapshot"], "owner", "evidence")                       # the retired state reaches stable only through promotion
+    with pytest.raises(ArtifactError):
+        st.retire(["beta"], "stable", "owner", "no")
