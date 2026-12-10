@@ -20,7 +20,7 @@ from .states import can_transition
 ENV_RETRY = ("REVIEW", "BLOCKED_DEPENDENCY")
 GOOD = ("BUILT", "VERIFIED", "PUBLISHED")
 IN_FLIGHT = ("VALIDATING", "AUTHORIZED", "DISPATCHED")
-RULES_REVISION = 3          # bump whenever a rule changes so that a candidate that FAILED under an older rule set is judged again (2: PKG-002 treats unversioned-SONAME modules as private; 3: snapshots carry their meson subprojects)
+RULES_REVISION = 4          # bump whenever a rule changes so that a candidate that FAILED under an older rule set is judged again (2: PKG-002 treats unversioned-SONAME modules as private; 3: snapshots carry their meson subprojects; 4: and are compared with their own kind)
 STALE_VALIDATION = dt.timedelta(hours=6)          # longest plausible preflight; beyond it the run was killed or timed out
 
 
@@ -138,8 +138,8 @@ class Store:
         last = max(recs, key=lambda r: r["history"][-1]["at"])
         transient = lambda st, why: (st == "FAIL" and "worker build failed: REFUSED" in why) or (st == "REVIEW" and why.startswith(("final verification: BLD-002", "delivery refused")))
         refused = transient(last["state"], last["history"][-1]["reason"])
-        if last["state"] == "FAIL" and not refused and last.get("rules_revision", 1) < RULES_REVISION:
-            return True, "failed under an older rule set: judged again"
+        if last["state"] in ("FAIL", "REVIEW") and not refused and last.get("rules_revision", 1) < RULES_REVISION:
+            return True, "held under an older rule set: judged again"
         if last["state"] == "FAIL" and not refused:
             return False, "failed deterministically for these exact inputs: a packaging, source or policy change is required"
         if last["state"] == "INFRA_ERROR" or refused:            # transient by definition (a worker refusal is a disagreement of ours, not a verdict on the package)

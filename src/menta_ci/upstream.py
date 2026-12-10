@@ -15,6 +15,9 @@ class FetchError(Exception):
     pass
 
 
+COMPLETED: set[str] = set()          # tarballs this process completed with subprojects: their bytes are ours, not only upstream's
+
+
 def fetch_source(pkg_repo: Path, version: str, dest: Path) -> tuple[Path, str]:
     """Download exactly `version`; returns (tarball, upstream url). The orchestrator hashes it: that digest is what gets authorized."""
     dest.mkdir(parents=True, exist_ok=True)
@@ -93,4 +96,5 @@ def vendor_subprojects(tarball: Path) -> Path:
     final = tarball.with_name(tarball.name.split(".tar.")[0] + ".tar.xz")
     if final != tarball:
         tarball.unlink(missing_ok=True)
+    COMPLETED.add(str(final))
     return final

@@ -24,6 +24,7 @@ from .pipeline import CandidateRun, run_candidate
 from .plan import Upstream, resolve_upstream
 from .reconcile import reconcile_all
 from .source import SourceError, packaging_commit
+from . import upstream as upstream_fetch
 from .store import RULES_REVISION, Store
 from .targets import DEFAULT_POLICY, Target, load_targets
 from .build import resolve_chain
@@ -191,7 +192,8 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
     except (FetchError, OSError) as e:
         return {"state": "INFRA_ERROR", "reason": f"source acquisition failed: {e}"}
     sha = sha256_file(tarball)
-    same, first = store.note_source(node.source, version, content_digest(tarball))
+    variant = "+subprojects" if str(tarball) in upstream_fetch.COMPLETED else ""     # a tarball we completed is compared with its own kind
+    same, first = store.note_source(node.source, version + variant, content_digest(tarball))
     if not same:
         good_this_run[(node.source, native.base)] = "REVIEW"
         return {"state": "REVIEW", "reason": f"upstream asset for {node.source} {version} changed ({first[:12]} -> {sha[:12]}): quarantined, never accepted automatically"}
