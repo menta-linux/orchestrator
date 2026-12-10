@@ -47,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-debian python3-jsonschema python3-cryptography python3-yaml python3-apt \
-            dose-builddebcheck dose-distcheck dose-extra dpkg-dev gnupg dh-exec devscripts sbuild mmdebstrap uidmap lintian debhelper git gpgv debian-archive-keyring zstd
+            dose-builddebcheck dose-distcheck dose-extra dpkg-dev gnupg dh-exec devscripts meson sbuild mmdebstrap uidmap lintian debhelper git gpgv debian-archive-keyring zstd
       - name: Current Debian archive keyring (the runner's predates the trixie signing keys; pinned by SHA-256)
         run: |
           curl --fail --silent --show-error --location --proto '=https,http' -o "$RUNNER_TEMP/dak.deb" http://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb

@@ -106,7 +106,8 @@ def _versions_to_build(cfg: WeeklyConfig, store: Store, node, up: Upstream, targ
             continue                       # superseded: upstream (or a changed release policy) has moved past this held version; retrying it is pointless
         if v not in [x[0] for x in out]:
             out.append((v, "re-validate a held version (packaging may have changed)"))
-    if cfg.include_current and current not in [x[0] for x in out]:
+    # (when upstream is newer, the newer version is what gets built: the packaged one is already outdated)
+    if cfg.include_current and up.state != "newer" and current not in [x[0] for x in out]:
         base = current.split("+git")[0] if up.state in ("up-to-date", "older") else current
         out.append((up.latest if up.state == "up-to-date" and up.latest else base, "bootstrap: current upstream version"))
     return out
