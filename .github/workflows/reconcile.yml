@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      followup:
+        description: pkg-* repositories waiting for a prerequisite of this delivery; the weekly run is started again for them
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -96,6 +101,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run status.yml || true
+      - name: Token to start the apt publisher at once (needs the App installed on apt; otherwise its own schedule is used)
+        id: aptapp
+        if: ${{ success() && vars.MENTA_CI_DELIVER == 'true' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.MENTA_CI_APP_ID }}
+          private-key: ${{ secrets.MENTA_CI_APP_KEY }}
+          owner: menta-linux
+          repositories: apt
+          permission-actions: write
+      - name: Publish the apt site now
+        if: ${{ steps.aptapp.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.aptapp.outputs.token }}
+        run: gh workflow run publish.yml -R menta-linux/apt || echo "::warning::could not start the apt publisher; its schedule will pick the change up"
+      - name: Continue with the packages that were waiting for this delivery
+        if: ${{ success() && inputs.followup != '' && vars.MENTA_CI_DELIVER == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOLLOWUP: ${{ inputs.followup }}
+        run: gh workflow run weekly.yml -f only="$FOLLOWUP" -f include_current=true -f dispatch=true
       - name: Surface what needs a human (one issue, updated in place, closed when everything is clear)
         if: always()
         env:

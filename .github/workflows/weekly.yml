@@ -124,7 +124,12 @@ jobs:
             [ "$pending" -eq 0 ] && break
             sleep 20
           done
-          gh workflow run reconcile.yml
+          # packages held back for a prerequisite are continued by reconcile after delivery; only when this run made progress, so it cannot loop
+          followup=""
+          if [ -s dispatched.txt ]; then
+            followup=$(python3 -c 'import json; print(" ".join(sorted({e["repo"] for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DEFERRED"})))' || true)
+          fi
+          gh workflow run reconcile.yml -f followup="$followup"
       - name: Collect the trial build logs (sbuild puts ':' in file names, which artifacts reject)
         if: always()
         run: |
