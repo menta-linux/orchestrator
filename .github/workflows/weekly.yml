@@ -113,8 +113,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          n=$(python3 -c 'import json; print(sum(1 for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DISPATCHED"))' 2>/dev/null || echo 1)
-          [ "$n" -gt 0 ] && sleep 1500          # nothing was dispatched this week: no workers to wait for
+          # wait only as long as the workers actually run (public repos, matched by run-name), at most 25 minutes
+          python3 -c 'import json; [print(e["repo"], e["candidate_id"]) for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DISPATCHED"]' > dispatched.txt || true
+          for i in $(seq 1 75); do
+            pending=0
+            while read -r repo cid; do
+              st=$(gh run list -R "menta-linux/$repo" --limit 20 --json displayTitle,status --jq ".[] | select(.displayTitle == \"menta-build $cid\") | .status" | head -1)
+              [ "$st" = "completed" ] || pending=$((pending+1))
+            done < dispatched.txt
+            [ "$pending" -eq 0 ] && break
+            sleep 20
+          done
           gh workflow run reconcile.yml
       - name: Collect the trial build logs (sbuild puts ':' in file names, which artifacts reject)
         if: always()
