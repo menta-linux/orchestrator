@@ -119,6 +119,13 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
+          name: preflight-logs               # why a trial build failed; the work directory is otherwise lost with the runner
+          path: ${{ runner.temp }}/work/**/*.build
+          retention-days: 30
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
           name: orchestrator-state
           path: state
           retention-days: 90
