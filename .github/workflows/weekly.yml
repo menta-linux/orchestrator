@@ -116,11 +116,18 @@ jobs:
           n=$(python3 -c 'import json; print(sum(1 for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DISPATCHED"))' 2>/dev/null || echo 1)
           [ "$n" -gt 0 ] && sleep 1500          # nothing was dispatched this week: no workers to wait for
           gh workflow run reconcile.yml
+      - name: Collect the trial build logs (sbuild puts ':' in file names, which artifacts reject)
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          find "$RUNNER_TEMP/work" -type f -name '*.build' 2>/dev/null | while read -r f; do
+            n="${f#"$RUNNER_TEMP/work/"}"; n="${n//\//_}"; cp "$f" "$RUNNER_TEMP/logs/${n//:/-}"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: preflight-logs               # why a trial build failed; the work directory is otherwise lost with the runner
-          path: ${{ runner.temp }}/work/**/*.build
+          path: ${{ runner.temp }}/logs
           retention-days: 30
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
