@@ -242,6 +242,7 @@ def test_the_workflow_file_name_is_derived_from_the_full_workflow_ref():
 
 
 def test_state_is_restored_from_the_newest_artifact_of_a_weekly_or_reconcile_run(tmp_path):
+    import subprocess
     for wf in ("weekly.yml", "reconcile.yml"):
         assert any(s.get("run") == "scripts/restore-state.sh" for s in steps(load(wf)))
     # a fake gh: the newest artifact belongs to some other workflow (e.g. planted by a pull request build), the next one to a weekly run
