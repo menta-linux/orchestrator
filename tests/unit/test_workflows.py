@@ -241,11 +241,23 @@ def test_the_workflow_file_name_is_derived_from_the_full_workflow_ref():
         assert out == want, (ref, out)
 
 
-def test_state_is_restored_from_the_newest_run_of_either_workflow():
-    text = (ROOT / "scripts/restore-state.sh").read_text()
-    assert "weekly.yml reconcile.yml" in text and "sort -r" in text and "--name orchestrator-state" in text
+def test_state_is_restored_from_the_newest_artifact_of_a_weekly_or_reconcile_run(tmp_path):
     for wf in ("weekly.yml", "reconcile.yml"):
         assert any(s.get("run") == "scripts/restore-state.sh" for s in steps(load(wf)))
+    # a fake gh: the newest artifact belongs to some other workflow (e.g. planted by a pull request build), the next one to a weekly run
+    (tmp_path / "gh").write_text("""#!/usr/bin/env bash
+case "$*" in
+  *actions/artifacts*) printf '2026-01-01T00:00:01Z 1\\n2026-01-01T00:00:03Z 3\\n2026-01-01T00:00:02Z 2\\n' ;;
+  *actions/runs/3*) echo .github/workflows/validate.yml ;;
+  *actions/runs/2*) echo .github/workflows/weekly.yml ;;
+  *actions/runs/1*) echo .github/workflows/reconcile.yml ;;
+  "run download "*) exit 0 ;;
+esac
+""")
+    (tmp_path / "gh").chmod(0o755)
+    out = subprocess.run(["bash", str(ROOT / "scripts/restore-state.sh")], cwd=tmp_path, capture_output=True, text=True,
+                         env={"PATH": f"{tmp_path}:/usr/bin:/bin", "GH_REPO": "o/r"})
+    assert out.stdout.strip() == "restored state from run 2", out.stdout + out.stderr
 
 
 def test_the_scheduled_weekly_run_dispatches_but_only_when_production_is_on():
