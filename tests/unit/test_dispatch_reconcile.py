@@ -263,7 +263,9 @@ def test_runs_outside_the_authorization_window_are_stale(env, tmp_path):
     rid = next(iter(tr.runs))
     env.bundle(tr.runs[rid]["dir"], env.cids[0]); tr.complete(rid)
     tr.runs[rid]["created"] = "2026-12-09T09:00:00Z"                   # long after expiry
-    out = env.go(tr)
+    fresh = env.go(tr, now=NOW + dt.timedelta(minutes=1))              # right after dispatch the new run may not be listed yet: wait
+    assert fresh.state == "PENDING" and any("stale" in n for n in fresh.notes) and env.store.get(env.cids[0])["state"] == "DISPATCHED"
+    out = env.go(tr, now=NOW + dt.timedelta(hours=3))
     assert out.state == "INFRA_ERROR" and any("stale" in n for n in out.notes)
 
 

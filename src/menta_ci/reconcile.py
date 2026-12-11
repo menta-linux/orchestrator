@@ -123,9 +123,11 @@ def reconcile_candidate(store: Store, auth_store: au.AuthorizationStore, transpo
             notes.append(f"{r.run_id}: created {r.created} outside the authorization window: stale, ignored")
         else:
             live.append(r)
-    if not live:
-        store.transition(cid, "INFRA_ERROR", "every run is outside the authorization window", expect="DISPATCHED")
-        return Outcome("INFRA_ERROR", "only stale runs found", notes=notes)
+    if not live:      # only runs of an earlier attempt under the same correlation name: the new run may simply not be listed yet
+        if now - _t(rec["dispatches"][-1]["at"]) > dispatch_timeout:
+            store.transition(cid, "INFRA_ERROR", "every run is outside the authorization window", expect="DISPATCHED")
+            return Outcome("INFRA_ERROR", "only stale runs found", notes=notes)
+        return Outcome("PENDING", "only stale runs visible so far", notes=notes)
     if any(r.status != "completed" for r in live):
         return Outcome("PENDING", "worker still running", notes=notes)
 
