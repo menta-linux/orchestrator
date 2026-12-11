@@ -16,6 +16,7 @@ from pathlib import Path
 from debian.deb822 import Packages
 
 from . import archive
+from .targets import overlays
 
 POLICY = Path(__file__).resolve().parents[2] / "policy"
 KEYRING_NAME = "menta-archive-keyring.gpg"
@@ -52,8 +53,17 @@ def _fingerprints(keyring: Path) -> set[str]:
     return {ln.split(":")[9] for ln in out.stdout.splitlines() if ln.startswith("fpr:")}
 
 
-def repo_for(channel: str, policy_dir: Path = POLICY) -> MentaRepo:
+def apt_policy(policy_dir: Path = POLICY) -> dict:
+    """policy/apt.toml with the channel/base pairs of every overlay added."""
     cfg = tomllib.loads((policy_dir / "apt.toml").read_text())
+    for directory in overlays(policy_dir):
+        if (directory / "apt.toml").exists():
+            cfg["channel_base"].update(tomllib.loads((directory / "apt.toml").read_text()).get("channel_base", {}))
+    return cfg
+
+
+def repo_for(channel: str, policy_dir: Path = POLICY) -> MentaRepo:
+    cfg = apt_policy(policy_dir)
     if channel not in cfg["channel_base"]:
         raise ChannelError(f"unknown channel {channel!r}")
     keyring = policy_dir / KEYRING_NAME

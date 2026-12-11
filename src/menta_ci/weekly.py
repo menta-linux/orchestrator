@@ -16,7 +16,7 @@ from typing import Callable
 
 from . import archive, authorization as au, discovery, menta_toml
 from .debian import compare_versions
-from .candidate import candidate_id, content_digest, policy_digest, sha256_file
+from .candidate import candidate_id, content_digest, sha256_file, target_policy_digest
 from .dispatch import DispatchRefused, dispatch
 from .final_gate import default_final_gate
 from .graph import build_graph, load_source
@@ -121,7 +121,6 @@ def run_weekly(cfg: WeeklyConfig) -> Report:
     store = Store(cfg.state_dir / "state", clock=cfg.clock)
     auth_store = au.AuthorizationStore(cfg.state_dir / "authorizations")
     snaps = _snapshot_cache(cfg)
-    pdigest = policy_digest(cfg.policy_dir)
     priv = au.load_private(cfg.private_key) if cfg.private_key else None
     pub = au.load_public(cfg.public_key)
 
@@ -160,7 +159,7 @@ def run_weekly(cfg: WeeklyConfig) -> Report:
             for version, why in _versions_to_build(cfg, store, node, up, native.base):
                 key = {"repo": repo_name, "source": node.source, "target": native.base, "upstream": version, "why": why}
                 try:
-                    report.add(**key, **_process(cfg, store, auth_store, priv, pub, snaps, targets, native, repo_dir, node, version, pdigest,
+                    report.add(**key, **_process(cfg, store, auth_store, priv, pub, snaps, targets, native, repo_dir, node, version,
                                                  pool_dirs, graph, good_this_run, by_source, now))
                 except Exception as e:                    # noqa: BLE001 - isolation: an unexpected crash is this candidate's INFRA_ERROR only
                     report.add(**key, state="INFRA_ERROR", reason=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-600:])
@@ -173,7 +172,7 @@ def run_weekly(cfg: WeeklyConfig) -> Report:
     return report
 
 
-def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, repo_dir: Path, node, version, pdigest, pool_dirs, graph, good_this_run,
+def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, repo_dir: Path, node, version, pool_dirs, graph, good_this_run,
              by_source, now) -> dict:
     # prerequisite handling: wait for in-flight prerequisites, block on failed ones; unrelated packages never wait
     for dep_repo in graph.edges.get(node.source, ()):
@@ -199,7 +198,7 @@ def _process(cfg, store, auth_store, priv, pub, snaps, targets, native: Target, 
         return {"state": "REVIEW", "reason": f"upstream asset for {node.source} {version} changed ({first[:12]} -> {sha[:12]}): quarantined, never accepted automatically"}
     snap = snaps(native)
     cand = {"schema_version": 1, "source_package": node.source, "upstream_version": version, "source_sha256": sha, "packaging_commit": commit,
-            "target": native.base, "architecture": cfg.arch, "environment_digest": snap.digest(), "policy_digest": pdigest}
+            "target": native.base, "architecture": cfg.arch, "environment_digest": snap.digest(), "policy_digest": target_policy_digest(cfg.policy_dir, native.base)}
     cid = candidate_id(cand)
     need, why = store.needs_work(cand, cid, snap.digest())
     if not need:

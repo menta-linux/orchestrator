@@ -21,6 +21,7 @@ from debian.deb822 import Deb822
 
 from .accept_flow import fetch_asset
 from .artifacts_layer import ArtifactError, ArtifactStore, CHANNELS
+from .menta_channel import apt_policy
 from .targets import DEFAULT_POLICY
 
 
@@ -29,7 +30,7 @@ class PublishError(Exception):
 
 
 def load_policy(policy_dir: Path = DEFAULT_POLICY) -> dict:
-    return tomllib.loads((policy_dir / "apt.toml").read_text())
+    return apt_policy(policy_dir)
 
 
 # ------------------------------------------------------------------------------------------------ signing
@@ -217,8 +218,8 @@ def verify_site(site: Path, fingerprint: str) -> list[str]:
 def render_setup(policy: dict) -> str:
     pairs = " ".join(f"{k}={v}" for k, v in sorted(policy["channel_base"].items()))
     return f"""#!/bin/sh
-# Menta Linux client setup (generated). Usage: setup.sh [stable|staging|unstable] [--with-backports]
-# Pairs each channel with the Debian base it was built for, verifies the signing key fingerprint, and never uses [trusted=yes].
+# Menta Linux client setup (generated). Usage: setup.sh [stable|staging|unstable|resolute] [--with-backports]
+# Pairs each channel with the distribution it was built for, verifies the signing key fingerprint, and never uses [trusted=yes].
 set -eu
 CHANNEL=${{1:-stable}}; WITH_BPO=no; [ "${{2:-}}" = "--with-backports" ] && WITH_BPO=yes
 URL="${{MENTA_URL:-{policy['base_url']}}}"
@@ -227,11 +228,13 @@ PAIRS="{pairs}"
 OS_RELEASE="${{MENTA_OS_RELEASE:-/etc/os-release}}"; DEBVER_FILE="${{MENTA_DEBIAN_VERSION:-/etc/debian_version}}"
 KEYRING="${{MENTA_KEYRING:-/usr/share/keyrings/menta.gpg}}"; LIST="${{MENTA_SOURCES_LIST:-/etc/apt/sources.list.d/menta.list}}"
 want=""; for p in $PAIRS; do [ "${{p%%=*}}" = "$CHANNEL" ] && want="${{p#*=}}"; done
-[ -n "$want" ] || {{ echo "unknown channel '$CHANNEL' (stable, staging, unstable)" >&2; exit 2; }}
+[ -n "$want" ] || {{ echo "unknown channel '$CHANNEL' (stable, staging, unstable, resolute)" >&2; exit 2; }}
 . "$OS_RELEASE"
-[ "${{ID:-}}" = debian ] || {{ echo "Menta Linux packages are built for Debian; this system is '${{ID:-unknown}}'" >&2; exit 3; }}
+case "$want" in resolute) distro=ubuntu ;; *) distro=debian ;; esac
+[ "${{ID:-}}" = "$distro" ] || {{ echo "channel '$CHANNEL' is built for $distro; this system is '${{ID:-unknown}}'" >&2; exit 3; }}
 case "$want" in
   trixie) [ "${{VERSION_CODENAME:-}}" = trixie ] || {{ echo "channel '$CHANNEL' is built for Debian 13 (trixie); this system is '${{VERSION_CODENAME:-unknown}}'" >&2; exit 3; }} ;;
+  resolute) [ "${{VERSION_CODENAME:-}}" = resolute ] || {{ echo "channel '$CHANNEL' is built for Ubuntu 26.04 (resolute); this system is '${{VERSION_CODENAME:-unknown}}'" >&2; exit 3; }} ;;
   sid)    grep -q sid "$DEBVER_FILE" 2>/dev/null || {{ echo "channel '$CHANNEL' is built for Debian unstable (sid); this system is not sid (testing is NOT sid)" >&2; exit 3; }} ;;
 esac
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT

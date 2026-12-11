@@ -21,9 +21,10 @@ from .candidate import canonical
 from .debian import compare_versions
 from .results import Result, load_schema
 
-CHANNELS = ("stable", "staging", "unstable")
-ROUTE = {"trixie": "staging", "sid": "unstable"}            # a build advances exactly one channel; `stable` is never automatic
-BASE_OF = {"stable": "trixie", "staging": "trixie", "unstable": "sid"}
+CHANNELS = ("stable", "staging", "unstable", "resolute")
+OPTIONAL_CHANNELS = ("resolute",)          # absent from channels.json until they hold something: older tools reject unknown channels
+ROUTE = {"trixie": "staging", "sid": "unstable", "resolute": "resolute"}            # a build advances exactly one channel; `stable` is never automatic
+BASE_OF = {"stable": "trixie", "staging": "trixie", "unstable": "sid", "resolute": "resolute"}
 Validator = Callable[[dict], list[Result]]
 
 
@@ -111,9 +112,13 @@ class ArtifactStore:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
     def channels(self) -> dict:
-        return json.loads((self.root / "channels.json").read_text())
+        doc = json.loads((self.root / "channels.json").read_text())
+        for c in OPTIONAL_CHANNELS:
+            doc["channels"].setdefault(c, {"base": BASE_OF[c], "snapshot": None})
+        return doc
 
     def _write_channels(self, doc: dict) -> None:
+        doc = {**doc, "channels": {c: v for c, v in doc["channels"].items() if c not in OPTIONAL_CHANNELS or v["snapshot"]}}
         jsonschema.validate(doc, _schema("channels"))
         tmp = self.root / "channels.json.tmp"
         tmp.write_text(json.dumps(doc, indent=1, sort_keys=True))

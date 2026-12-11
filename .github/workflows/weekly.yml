@@ -10,6 +10,10 @@ on:
         description: Space-separated pkg-* repository names to restrict the run to
         required: false
         type: string
+      targets:
+        description: Space-separated bases to build (default all of trixie sid resolute)
+        required: false
+        type: string
       include_current:
         description: Also build each package's current upstream version (bootstrap)
         required: false
@@ -36,6 +40,7 @@ jobs:
     environment: orchestrator          # protected environment: App credentials and the signing key exist only here
     env:
       ONLY: ${{ inputs.only }}
+      TARGETS: ${{ inputs.targets || 'trixie sid resolute' }}
       INCLUDE_CURRENT: ${{ github.event_name == 'schedule' || inputs.include_current }}      # the scheduled run also builds the packaged version when it was never built (packaging ahead of what is published); already built versions are SKIPPED by the dedupe key
       DISPATCH: ${{ github.event_name == 'schedule' || inputs.dispatch }}      # the Monday schedule dispatches for real, but only while MENTA_CI_PRODUCTION is true
       PRODUCTION: ${{ vars.MENTA_CI_PRODUCTION }}
@@ -70,10 +75,7 @@ jobs:
         run: scripts/restore-state.sh
       - name: Build chroots
         run: |
-          mkdir -p ~/.cache/sbuild
-          for d in trixie unstable; do
-            mmdebstrap --variant=buildd --arch=amd64 --skip=output/dev --include=ca-certificates "$d" ~/.cache/sbuild/$d-amd64.tar.zst http://deb.debian.org/debian
-          done
+          for d in trixie unstable resolute; do scripts/make-chroot.sh "$d"; done
       - name: Weekly run
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -86,7 +88,8 @@ jobs:
           umask 077
           printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
           printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/public.pem"
-          args=(weekly --org menta-linux --allow-remote --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem" --target trixie --target sid)
+          args=(weekly --org menta-linux --allow-remote --state "$PWD/state" --work "$RUNNER_TEMP/work" --public-key "$RUNNER_TEMP/public.pem")
+          for t in $TARGETS; do case "$t" in trixie|sid|resolute) args+=(--target "$t") ;; *) echo "unknown target $t"; exit 2 ;; esac; done
           if [ "$DISPATCH" = "true" ] && [ "$PRODUCTION" = "true" ]; then
             args+=(--private-key "$RUNNER_TEMP/signing.pem" --dispatch --allow-remote)
           else
@@ -129,7 +132,7 @@ jobs:
           if [ -s dispatched.txt ]; then
             followup=$(python3 -c 'import json; print(" ".join(sorted({e["repo"] for e in json.load(open("report.json")).get("entries", []) if e.get("state") == "DEFERRED"})))' || true)
           fi
-          gh workflow run reconcile.yml -f followup="$followup"
+          gh workflow run reconcile.yml -f followup="$followup" -f followup_targets="$TARGETS"
       - name: Collect the trial build logs (sbuild puts ':' in file names, which artifacts reject)
         if: always()
         run: |

@@ -28,6 +28,14 @@ def policy_digest(policy_dir: Path) -> str:
     return h.hexdigest()
 
 
+def target_policy_digest(policy_dir: Path, base: str) -> str:
+    """The policy a candidate for `base` is judged by: policy/, plus the overlay policy-<base>/ if that distribution has one."""
+    overlay = policy_dir.with_name(f"{policy_dir.name}-{base}")
+    if not overlay.is_dir():
+        return policy_digest(policy_dir)
+    return hashlib.sha256((policy_digest(policy_dir) + policy_digest(overlay)).encode()).hexdigest()
+
+
 def content_digest(path: Path) -> str:
     """Digest of what an archive *contains*: member names, types, modes and file contents; never timestamps, owners or compression. GitHub regenerates tag
     archives and uscan builds snapshot tarballs on every fetch, so the bytes of an unchanged tag or commit differ while the content does not; tamper

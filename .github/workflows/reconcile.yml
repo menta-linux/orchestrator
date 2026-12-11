@@ -10,6 +10,10 @@ on:
         description: pkg-* repositories waiting for a prerequisite of this delivery; the weekly run is started again for them
         required: false
         type: string
+      followup_targets:
+        description: bases the continued weekly run builds
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -122,7 +126,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FOLLOWUP: ${{ inputs.followup }}
-        run: gh workflow run weekly.yml -f only="$FOLLOWUP" -f include_current=true -f dispatch=true
+          FOLLOWUP_TARGETS: ${{ inputs.followup_targets }}
+        run: gh workflow run weekly.yml -f only="$FOLLOWUP" -f targets="$FOLLOWUP_TARGETS" -f include_current=true -f dispatch=true
       - name: Surface what needs a human (one issue, updated in place, closed when everything is clear)
         if: always()
         env:

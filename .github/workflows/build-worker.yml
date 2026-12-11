@@ -62,9 +62,8 @@ jobs:
           sudo dpkg -i "$RUNNER_TEMP/dak.deb"
       - name: Build chroot for the authorized environment
         run: |
-          suite=$(python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['body']['build_environment']; print('unstable' if e=='sid' else 'trixie')" "$RUNNER_TEMP/authorization.json")
-          mkdir -p ~/.cache/sbuild
-          mmdebstrap --variant=buildd --arch=amd64 --skip=output/dev --include=ca-certificates "$suite" ~/.cache/sbuild/$suite-amd64.tar.zst http://deb.debian.org/debian
+          suite=$(python3 -c "import json,sys; e=json.load(open(sys.argv[1]))['body']['build_environment']; print({'sid':'unstable','resolute':'resolute'}.get(e,'trixie'))" "$RUNNER_TEMP/authorization.json")
+          orchestrator/scripts/make-chroot.sh "$suite"
       - name: Worker
         id: worker
         run: |

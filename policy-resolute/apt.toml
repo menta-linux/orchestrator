@@ -1,0 +1,3 @@
+# Which base each additional channel may be installed on (merged with policy/apt.toml).
+[channel_base]
+resolute = "resolute"

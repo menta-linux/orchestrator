@@ -36,7 +36,7 @@ def snapshot_validator(cache: Path, policy_dir: Path = DEFAULT_POLICY, snapshot_
     targets = load_targets(policy_dir)
 
     def validate(snap: dict) -> list[Result]:
-        t = targets["trixie-native" if snap["base"] == "trixie" else "sid"]
+        t = next(x for x in targets.values() if x.base == snap["base"] and not x.fallback_of)
         try:
             debs = [fetch(p, cache) for p in snap["packages"]]
         except (ArtifactError, OSError) as e:

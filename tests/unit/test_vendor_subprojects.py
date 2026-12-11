@@ -39,3 +39,11 @@ def test_an_explicit_subproject_missing_from_a_snapshot_is_vendored(tmp_path):
     with tarfile.open(out) as tf:
         names = tf.getnames()
     assert "p-1/subprojects/dep/meson.build" in names and not any("/.git" in n for n in names)
+
+
+def test_debhelper_compat_is_capped_only_when_higher(tmp_path):
+    from menta_ci.source import cap_debhelper_compat
+    c = tmp_path / "control"
+    c.write_text("Build-Depends: debhelper-compat (= 14), libfoo-dev (= 14)\n")
+    assert cap_debhelper_compat(c, 13) and c.read_text() == "Build-Depends: debhelper-compat (= 13), libfoo-dev (= 14)\n"
+    assert not cap_debhelper_compat(c, 13) and not cap_debhelper_compat(c, 14)

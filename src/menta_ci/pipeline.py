@@ -14,7 +14,7 @@ from . import archive, dose, menta_channel, menta_toml
 from .graph import load_source
 from .validators import dependency_rules as dr
 from .build import TargetOutcome, build_chain, resolve_chain, run_sbuild
-from .candidate import candidate_id, policy_digest, sha256_file
+from .candidate import candidate_id, sha256_file, target_policy_digest
 from .engine import Baseline, validate
 from .ownership import OwnershipError, compute_ownership, ownership_from_debs
 from .results import Result, verdict
@@ -92,8 +92,8 @@ def run_candidate(pkg_repo: Path, tarball: Path, source_sha256: str, upstream: s
     snap = snapshot_provider(native) if snapshot_provider else archive.capture(native, arch)
     run.candidate_id = candidate_id({
         "schema_version": 1, "source_package": prep.source_package, "upstream_version": upstream, "source_sha256": prep.source_sha256,
-        "packaging_commit": prep.packaging_commit, "target": "trixie" if native.base == "trixie" else "sid", "architecture": arch, "environment_digest": snap.digest(),
-        "policy_digest": policy_digest(policy_dir)})
+        "packaging_commit": prep.packaging_commit, "target": native.base, "architecture": arch, "environment_digest": snap.digest(),
+        "policy_digest": target_policy_digest(policy_dir, native.base)})
     run.state = "VALIDATING"
 
     # --- gate 1 (pre-build): stale / failing patches are packaging defects, reported not worked around ---------------

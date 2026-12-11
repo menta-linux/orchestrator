@@ -64,7 +64,7 @@ def test_weekly_schedule_manual_rerun_and_serialization():
     doc = load("weekly.yml")
     assert on(doc)["schedule"] == [{"cron": "17 9 * * *"}]          # daily on purpose: idempotent, and GitHub schedules are best effort
     inputs = on(doc)["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"only", "include_current", "dispatch"} and inputs["dispatch"]["default"] is False
+    assert set(inputs) == {"only", "include_current", "dispatch", "targets"} and inputs["dispatch"]["default"] is False
     # weekly and reconcile read and rewrite the same state: one queue, never in parallel, never cancelling a run in progress
     assert doc["concurrency"] == {"group": "orchestrator-state", "cancel-in-progress": False} == load("reconcile.yml")["concurrency"]
 

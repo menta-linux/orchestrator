@@ -1,0 +1,22 @@
+# Ubuntu 26.04 build target. An overlay of policy/: its own digest, so Debian candidates are unaffected by anything in this directory.
+schema_version = 1
+
+[defaults]
+architectures = ["amd64"]
+mirror = "http://archive.ubuntu.com/ubuntu"
+security_mirror = "http://security.ubuntu.com/ubuntu"
+keyring = "ubuntu-archive-keyring.gpg"      # relative: this directory
+components = ["main", "universe"]
+sid_like_suites = ["unstable", "sid", "testing", "forky", "devel"]
+
+[targets.resolute]
+suite = "resolute"
+base = "resolute"
+channel = "resolute"
+archive_suites = ["resolute", "resolute-updates"]
+security_suites = ["resolute-security"]
+version_suffix = "~ubuntu26.04"
+distribution = "resolute"
+# Ubuntu lacks some packages Debian names first (libcpupower-dev | libcpufreq-dev): let the resolver take the listed alternative
+resolve_alternatives = true
+max_debhelper_compat = 13       # 26.04 ships debhelper 13; packaging written for compat 14 is built at 13 here, unchanged for Debian

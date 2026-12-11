@@ -115,6 +115,8 @@ def run_sbuild(dsc: Path, target: Target, outdir: Path, arch: str = "amd64", ext
            "--build-dir", str(outdir)]
     if target.build_dep_resolver:
         cmd += [f"--build-dep-resolver={target.build_dep_resolver}"]
+    if target.resolve_alternatives:
+        cmd += ["--resolve-alternatives"]
     for r in extra_repositories:
         cmd += ["--extra-repository", r]
     if menta_repo is not None:                       # Menta's own published channel (signed index; key installed into the chroot by sbuild)

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import __version__, archive, authorization as au, menta_channel
 from .build import build_chain
-from .candidate import policy_digest, sha256_file
+from .candidate import sha256_file, target_policy_digest
 from .source import SourceError, packaging_commit, prepare
 from .targets import DEFAULT_POLICY, load_targets
 
@@ -43,8 +43,11 @@ def run(authorization: Path, public_key: Path, checkout: Path, repository: str, 
     try:
         record = json.loads(authorization.read_text())
         commit = _checkout_head(checkout)
+        # which policy applies follows the candidate's base; reading it before verification is safe: the signature covers base and digest alike
+        claimed = str(record.get("body", {}).get("candidate", {}).get("target", ""))
+        base = claimed if claimed.isalpha() else ""
         body = au.verify(record, au.load_public(public_key), now, au.Expectation(
-            repository=repository, workflow=workflow, packaging_commit=commit, policy_digest=policy_digest(policy_dir), architecture=arch))
+            repository=repository, workflow=workflow, packaging_commit=commit, policy_digest=target_policy_digest(policy_dir, base), architecture=arch))
     except au.AuthorizationError as e:
         return _refuse(out, e.code, str(e))
     except (OSError, ValueError, SourceError) as e:

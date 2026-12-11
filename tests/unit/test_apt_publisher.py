@@ -258,3 +258,14 @@ def test_a_validly_signed_but_different_inrelease_is_detected(world, tmp_path):
     (site / "dists/staging/InRelease").write_text(sg.clearsign(rel.replace("Suite: staging", "Suite: staging-evil")))     # signed by the right key
     problems = ap.verify_site(site, pol["fingerprint"])
     assert any("InRelease and Release differ" in p for p in problems) and not any("does not verify against menta.gpg" in p for p in problems)
+
+
+def test_setup_pairs_the_ubuntu_channel_with_ubuntu_26_04_only(world, tmp_path):
+    site = pub(world).site
+    assert (site / "dists/resolute/InRelease").exists()
+    t = tmp_path / "c"
+    t.mkdir()
+    assert run_setup(t, site, "resolute", codename="resolute", debver="trixie/sid", os_id="ubuntu").returncode == 0
+    assert run_setup(t, site, "resolute", codename="noble", debver="trixie/sid", os_id="ubuntu").returncode == 3
+    assert run_setup(t, site, "resolute").returncode == 3                    # not on Debian
+    assert run_setup(t, site, "stable", codename="resolute", os_id="ubuntu").returncode == 3

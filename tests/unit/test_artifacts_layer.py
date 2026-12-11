@@ -320,3 +320,17 @@ def test_retiring_a_source_drops_only_its_packages_logs_it_and_never_touches_sta
     st.promote(r["snapshot"], "owner", "evidence")                       # the retired state reaches stable only through promotion
     with pytest.raises(ArtifactError):
         st.retire(["beta"], "stable", "owner", "no")
+
+
+def test_the_ubuntu_channel_stays_out_of_channels_json_until_it_holds_a_build(st):
+    import json as _json
+    raw = lambda: _json.loads((st.root / "channels.json").read_text())["channels"]
+    add(st, build("alpha", "1.0-1"))
+    assert "resolute" not in raw()                                          # older pinned tools reject unknown channels
+    b = build("alpha", "1.0-1~ubuntu26.04", target="resolute", tag="u")
+    b["build_environment"] = "resolute"
+    add(st, b)
+    assert raw()["resolute"]["snapshot"] and names(st, "resolute") == {"alpha": "1.0-1~ubuntu26.04"}
+    assert names(st, "staging") == {"alpha": "1.0-1"}
+    with pytest.raises(ArtifactError):                                      # never promotable into Debian stable
+        st.promote(raw()["resolute"]["snapshot"], "owner", "evidence")

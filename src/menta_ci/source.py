@@ -135,6 +135,15 @@ def _changelog_entry(source: str, version: str, distribution: str, trailer_from:
             f" -- Menta Linux <packages@menta-linux.invalid>  {trailer_from}\n\n")
 
 
+def cap_debhelper_compat(control: Path, maximum: int) -> bool:
+    """Lower `debhelper-compat (= N)` to what the target distribution has. Only ever applied to the prepared copy, never to the repository."""
+    text = control.read_text()
+    new = re.sub(r"(debhelper-compat\s*\(=\s*)(\d+)(\s*\))", lambda m: f"{m.group(1)}{min(int(m.group(2)), maximum)}{m.group(3)}", text)
+    if new != text:
+        control.write_text(new)
+    return new != text
+
+
 def prepare(pkg_repo: Path, tarball: Path, expected_sha256: str, upstream: str, target: Target, out: Path,
             accepted: tuple[str, ...] = (), all_suffixes: tuple[str, ...] = (), commit: str | None = None) -> PreparedSource:
     commit = commit or packaging_commit(pkg_repo)
@@ -163,6 +172,8 @@ def prepare(pkg_repo: Path, tarball: Path, expected_sha256: str, upstream: str, 
     top.rename(srcdir)
     shutil.rmtree(srcdir / "debian", ignore_errors=True)
     shutil.copytree(pdeb / "debian", srcdir / "debian", symlinks=True)
+    if target.max_debhelper_compat:
+        cap_debhelper_compat(srcdir / "debian/control", target.max_debhelper_compat)
     clf = srcdir / "debian/changelog"
     old = clf.read_text()
     if str(cl.version).split(":")[-1].split("-")[0] == upstream.split(":")[-1] or version == str(cl.version):
