@@ -268,3 +268,19 @@ def test_the_scheduled_weekly_run_dispatches_but_only_when_production_is_on():
     assert '"$DISPATCH" = "true" ] && [ "$PRODUCTION" = "true"' in script           # the production variable still gates every remote write
     wait = next(s for s in steps(load("weekly.yml")) if str(s.get("name", "")).startswith("Wait for the workers"))
     assert "reconcile.yml" in wait["run"] and "MENTA_CI_PRODUCTION" in wait["if"]
+
+
+def test_every_target_channel_and_base_is_accepted_by_every_schema():
+    """A channel or base added in policy but missing from one schema enum only fails once real data reaches that document."""
+    import json
+    from menta_ci.targets import load_targets
+    schemas = ROOT / "src/menta_ci/schemas"
+    load_ = lambda n: json.loads((schemas / n).read_text())
+    targets = load_targets(ROOT / "policy").values()
+    auth = load_("authorization.schema.json")["properties"]["dependency_snapshot"]["properties"]["menta_channel"]["properties"]["channel"]["enum"]
+    cand = load_("candidate.schema.json")["properties"]["target"]["enum"]
+    art = load_("artifacts.schema.json")["$defs"]
+    for t in targets:
+        assert t.channel in auth, t.channel
+        assert t.base in cand and t.base in art["build"]["properties"]["target"]["enum"] and t.base in art["snapshot"]["properties"]["base"]["enum"], t.base
+        assert t.channel in art["channels"]["properties"]["channels"]["properties"], t.channel

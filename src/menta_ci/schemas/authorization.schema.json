@@ -129,7 +129,7 @@
               "enum": [
                 "stable",
                 "staging",
-                "unstable"
+                "unstable", "resolute"
               ]
             },
             "packages_sha256": {
