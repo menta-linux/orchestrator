@@ -20,7 +20,7 @@ from .states import can_transition
 ENV_RETRY = ("REVIEW", "BLOCKED_DEPENDENCY")
 GOOD = ("BUILT", "VERIFIED", "PUBLISHED")
 IN_FLIGHT = ("VALIDATING", "AUTHORIZED", "DISPATCHED")
-RULES_REVISION = 4          # bump whenever a rule changes so that a candidate that FAILED under an older rule set is judged again (2: PKG-002 treats unversioned-SONAME modules as private; 3: snapshots carry their meson subprojects; 4: and are compared with their own kind)
+RULES_REVISION = 5          # bump whenever a rule changes so that a candidate that FAILED under an older rule set is judged again (2: PKG-002 treats unversioned-SONAME modules as private; 3: snapshots carry their meson subprojects; 4: and are compared with their own kind; 5: Ubuntu .ddeb symbol files are not part of a bundle)
 STALE_VALIDATION = dt.timedelta(hours=6)          # longest plausible preflight; beyond it the run was killed or timed out
 
 

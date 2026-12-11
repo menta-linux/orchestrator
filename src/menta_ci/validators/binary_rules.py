@@ -104,6 +104,8 @@ def pkg010_consistency(outdir: Path, dsc: Path, expected_source_sha256: str, exp
         sha, size, name = line.split()
         p = outdir / name
         if not p.exists():
+            if name.endswith(".ddeb"):          # Ubuntu's automatic debug-symbol packages: not collected, never published
+                continue
             problems.append(f"{name}: listed in .changes but missing")
         elif p.stat().st_size != int(size) or _sha256(p) != sha:
             problems.append(f"{name}: size/sha256 differs from .changes")
