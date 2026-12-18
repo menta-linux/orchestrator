@@ -47,3 +47,31 @@ def test_debhelper_compat_is_capped_only_when_higher(tmp_path):
     c.write_text("Build-Depends: debhelper-compat (= 14), libfoo-dev (= 14)\n")
     assert cap_debhelper_compat(c, 13) and c.read_text() == "Build-Depends: debhelper-compat (= 13), libfoo-dev (= 14)\n"
     assert not cap_debhelper_compat(c, 13) and not cap_debhelper_compat(c, 14)
+
+
+def test_abi002_names_every_library_of_the_package_like_dh_makeshlibs(tmp_path):
+    """A plugin library in a subdirectory (atril's backends) is part of the package's symbols file: the check must pass -e for it."""
+    import shutil
+    import subprocess
+    from menta_ci.ownership import Ownership
+    from menta_ci.validators import abi_rules
+    if not (shutil.which("gcc") and shutil.which("dpkg-gensymbols")):
+        import pytest
+        pytest.skip("needs gcc and dpkg-gensymbols")
+    src = tmp_path / "src"
+    pay = src / "debian/libplug1/usr/lib/x86_64-linux-gnu"
+    (pay / "plug").mkdir(parents=True)
+    (tmp_path / "a.c").write_text("int a_fn(void){return 1;}\n")
+    (tmp_path / "b.c").write_text("int b_fn(void){return 2;}\n")
+    subprocess.run(["gcc", "-shared", "-fPIC", "-Wl,-soname,libplug.so.1", "-o", str(pay / "libplug.so.1.0.0"), str(tmp_path / "a.c")], check=True)
+    (pay / "libplug.so.1").symlink_to("libplug.so.1.0.0")
+    subprocess.run(["gcc", "-shared", "-fPIC", "-Wl,-soname,libbackend.so", "-o", str(pay / "plug/libbackend.so"), str(tmp_path / "b.c")], check=True)
+    (src / "debian").mkdir(exist_ok=True)
+    (src / "debian/changelog").write_text("p (1.0-1) unstable; urgency=low\n\n  * x\n\n -- A <a@b.c>  Mon, 01 Jan 2024 00:00:00 +0000\n")
+    (src / "debian/rules").write_text("#!/usr/bin/make -f\nexport DPKG_GENSYMBOLS_CHECK_LEVEL = 4\n")
+    (src / "debian/control").write_text("Source: p\n\nPackage: libplug1\nArchitecture: any\nDescription: x\n x\n")
+    (src / "debian/libplug1.symbols").write_text("libplug.so.1 libplug1 #MINVER#\n a_fn@Base 1.0\nlibbackend.so libplug1 #MINVER#\n b_fn@Base 1.0\n")
+    own = Ownership.__new__(Ownership)
+    own.root = src
+    res = abi_rules.abi002_symbols(own, "t", "r")
+    assert [r.status for r in res] == ["PASS"], [(r.status, r.actual) for r in res]

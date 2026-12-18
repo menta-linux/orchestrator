@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from ..detectors import sharedlib
+from ..detectors import elf, sharedlib
 from ..ownership import Ownership
 from ..results import Result
 
@@ -80,8 +80,11 @@ def abi002_symbols(own: Ownership, target: str, repro: str) -> list[Result]:
                               {"package": pkg}, expected="library payload present", actual="empty package",
                               tool=TOOL, reproduction=repro))
             continue
+        # dh_makeshlibs names every library of the package explicitly (-e), plugin directories included; without it dpkg-gensymbols
+        # would not see backends such as atril's, which the packaging's own symbols file lists
+        libs = sorted(str(f.relative_to(src)) for f in payload.rglob("*.so*") if f.is_file() and not f.is_symlink() and elf.soname(f))
         cmd = ["dpkg-gensymbols", f"-p{pkg}", f"-P{payload}", f"-v{version}", f"-c{level or '1'}",
-               f"-O{src / 'debian' / (pkg + '.symbols.generated')}"]
+               *[f"-e{lib}" for lib in libs], f"-O{src / 'debian' / (pkg + '.symbols.generated')}"]
         p = subprocess.run(cmd, cwd=src, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
         ev = {"package": pkg, "check_level": level or "1 (dpkg default; packaging sets none)", "diff": (p.stdout + p.stderr).strip()[-2500:]}
         if p.returncode == 0:
