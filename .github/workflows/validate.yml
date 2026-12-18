@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - name: Install tooling (distribution packages only)
         run: |
-          sudo apt-get update
+          sudo apt-get update || { sleep 20; sudo apt-get update || true; }   # a preinstalled third-party source (e.g. Microsoft's) can fail on its own; the distribution archive decides below
           sudo apt-get install -y --no-install-recommends python3-pytest python3-debian python3-jsonschema python3-cryptography python3-yaml \
             python3-apt python3-gi gir1.2-glib-2.0 dose-builddebcheck dose-distcheck dose-extra dpkg-dev fakeroot gnupg debhelper dh-exec devscripts lintian quilt git dbus dconf-cli glib2.0-bin \
             pkgconf gcc binutils libabigail-dev abigail-tools gpgv debian-archive-keyring
